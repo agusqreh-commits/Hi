@@ -202,6 +202,8 @@ local function spawnProjectile(throwable: Config.Throwable, origin: Vector3, vel
 	return model
 end
 
+ThrowService.SpawnProjectile = spawnProjectile
+
 local function knockSnowman(model: Model)
 	local entry = world.Snowmen[model]
 	if not entry or entry.Down then

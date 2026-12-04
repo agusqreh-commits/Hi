@@ -1,0 +1,92 @@
+<!doctype html><html><head><style>
+body{margin:0;background:#1e2a3a;font-family:sans-serif;color:#fff}
+#grid{display:grid;grid-template-columns:repeat(var(--cols,7),1fr);gap:6px;padding:6px}
+figure{margin:0;background:#2c3e55;border-radius:8px;text-align:center}
+figure img{width:100%;display:block;border-radius:8px 8px 0 0}
+figcaption{font-size:13px;padding:3px}
+</style></head><body><div id="grid"></div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const params = new URLSearchParams(location.search);
+const file = params.get('f') || 'out/models.json';
+const orbit = params.get('orbit') === '1';
+const only = params.get('only');
+const size = +(params.get('px') || 360);
+const data = await (await fetch(file)).json();
+for (const item of data) item.parts = item.parts || [];
+const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+renderer.setSize(size*(+(params.get('aspect')||1)), size); renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const unit = { box:new THREE.BoxGeometry(1,1,1), sphere:new THREE.SphereGeometry(0.5,32,20),
+  cyl:new THREE.CylinderGeometry(0.5,0.5,1,32).rotateZ(Math.PI/2) };
+// Wedge: Roblox WedgePart slope faces -Z, tall back at +Z.
+const wedge = new THREE.BufferGeometry();
+{ const v=[ -0.5,-0.5,-0.5, 0.5,-0.5,-0.5, 0.5,-0.5,0.5, -0.5,-0.5,0.5, -0.5,0.5,0.5, 0.5,0.5,0.5 ];
+  const i=[0,2,1, 0,3,2, 3,4,5, 3,5,2, 0,4,3, 1,2,5, 0,1,5, 0,5,4];
+  wedge.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); wedge.setIndex(i); wedge.computeVertexNormals(); }
+unit.wedge = wedge.toNonIndexed(); unit.wedge.computeVertexNormals();
+function mat(p){
+  const c = new THREE.Color(p.col[0]/255,p.col[1]/255,p.col[2]/255).convertSRGBToLinear();
+  const o = {color:c, roughness:0.55, metalness:0};
+  if (p.m==='Neon'){ o.emissive=c; o.emissiveIntensity=1.6; }
+  if (p.m==='Glass'||p.m==='Ice'){ o.roughness=0.1; o.metalness=0.1; }
+  if (p.m==='Foil'||p.m==='Metal'||p.m==='DiamondPlate'){ o.metalness=0.85; o.roughness=0.3; }
+  if (p.m==='Sand'||p.m==='Snow'||p.m==='Brick'||p.m==='WoodPlanks'||p.m==='Wood'||p.m==='Fabric'){ o.roughness=0.9; }
+  if (p.m==='SmoothPlastic'||p.m==='Plastic'){ o.roughness=0.45; }
+  if (p.t>0){ o.transparent=true; o.opacity=1-p.t; }
+  return new THREE.MeshStandardMaterial(o);
+}
+function build(parts){
+  const g = new THREE.Group();
+  for (const p of parts){
+    let geo;
+    if (p.s==='Ball') geo=unit.sphere; else if (p.s==='Cylinder') geo=unit.cyl;
+    else if (p.s==='MeshSphere') geo=unit.sphere; else if (p.s==='WedgePart'||p.s==='Wedge') geo=unit.wedge; else geo=unit.box;
+    const m = new THREE.Mesh(geo, mat(p));
+    let [sx,sy,sz]=p.z;
+    if (p.s==='Ball'){ const d=Math.min(sx,sy,sz); sx=sy=sz=d; }
+    if (p.s==='Cylinder'){ const d=Math.min(sy,sz); sy=sz=d; }
+    const c=p.c;
+    const mtx=new THREE.Matrix4().set(c[3],c[4],c[5],c[0], c[6],c[7],c[8],c[1], c[9],c[10],c[11],c[2], 0,0,0,1);
+    mtx.multiply(new THREE.Matrix4().makeScale(sx,sy,sz));
+    m.matrixAutoUpdate=false; m.matrix.copy(mtx);
+    g.add(m);
+  }
+  return g;
+}
+const grid=document.getElementById('grid'); if(params.get('cols')) grid.style.setProperty('--cols',params.get('cols'));
+for (const item of data){
+  if (only && !only.split(',').includes(item.name)) continue;
+  const scene=new THREE.Scene(); scene.background=new THREE.Color(0xdfe9f5);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x8899aa,1.4));
+  const dl=new THREE.DirectionalLight(0xffffff,2.2); dl.position.set(-4,8,-6); scene.add(dl);
+  const dl2=new THREE.DirectionalLight(0xbfd8ff,0.6); dl2.position.set(6,3,5); scene.add(dl2);
+  const g=build(item.parts); scene.add(g); g.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(g); const ctr=box.getCenter(new THREE.Vector3()); const sz=box.getSize(new THREE.Vector3());
+  const aspect=+(params.get('aspect')||1);
+  const cam=new THREE.PerspectiveCamera(+(params.get('fov')||32),aspect,0.1,5000);
+  if (params.get('cam')){
+    const c=params.get('cam').split(',').map(Number), l=params.get('look').split(',').map(Number);
+    cam.position.set(c[0],c[1],c[2]); cam.lookAt(l[0],l[1],l[2]);
+  } else {
+    const dist=Math.max(sz.x,sz.y,sz.z)/2/Math.tan(THREE.MathUtils.degToRad(16))*1.25;
+    const dir=new THREE.Vector3(0.6,0.4,-0.95).normalize();
+    cam.position.copy(ctr).addScaledVector(dir,dist); cam.lookAt(ctr);
+  }
+  if (orbit){
+    renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix();
+    document.body.innerHTML=''; document.body.append(renderer.domElement);
+    const controls = new OrbitControls(cam, renderer.domElement); controls.target.copy(params.get('look') ? new THREE.Vector3(...params.get('look').split(',').map(Number)) : ctr);
+    (function loop(){ controls.update(); renderer.render(scene,cam); requestAnimationFrame(loop); })();
+    break;
+  }
+  renderer.render(scene,cam);
+  const fig=document.createElement('figure'); const img=new Image(); img.src=renderer.domElement.toDataURL();
+  const cap=document.createElement('figcaption'); cap.textContent=item.name+' ('+item.parts.length+')';
+  fig.append(img,cap); grid.append(fig);
+}
+document.title='done';
+</script></body></html>

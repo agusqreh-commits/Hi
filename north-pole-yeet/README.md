@@ -21,6 +21,12 @@ Open `NorthPoleYeet.rbxl` in Roblox Studio and press Play. To rebuild it from so
   - Rebirth resets your progress for a permanent +50% boost.
 - **Quests:** Santa Coach gives three daily quests.
 
+## Testing without clicking around
+
+- **Automatic self-test:** press Play in Studio and, after about 20 seconds, the Output window prints a `[SelfTest]` report. It throws every throwable from every launch pad, plus a fully upgraded Golden Sleigh, using the real projectile code. Each throw is checked for flying the predicted distance, landing, and stopping, and anything it hit first is named. The report also checks every zone's pad, spawn ground, rings, targets, prompts and portals, and that ground covers the whole runway. Copy the report and send it to report bugs. To turn it off, set the Workspace attribute `SkipSelfTest` to `true`.
+- **QA tour:** in Studio, press **▶ QA TOUR** (bottom-left). The camera flies through 17 key spots across all three zones and plays the throw effects. It then opens every shop tab and plays an egg hatch (a free demo). At the end it shows the self-test report in a copyable box. Start a screen recording first (Win+Alt+R) to capture everything in one video.
+- **Preview renderer:** `tools/preview/` renders the models and zones in a browser, without Studio. See its README.
+
 ## Project layout
 
 ```text
@@ -28,8 +34,9 @@ default.project.json        Rojo manifest
 assets/ShopGui.rbxm         Tabbed Shop UI ScreenGui (free kit by BlaineCreates)
 assets/EggKit.rbxm          Sounds, particle bursts and rarity gradients from the Fake an Egg place
 src/shared/                 Config (all balancing), Formulas, Remotes, ModelFactory (procedural models)
-src/server/                 Main, WorldBuilder, DataManager, ThrowService, ShopService, QuestService, BossService
-src/client/                 ClientController, HUD, ShopClient, EggHatch, PetFollower, Environment, ClientState
+src/server/                 Main, WorldBuilder, DataManager, ThrowService, ShopService, QuestService, BossService, SelfTest
+tools/preview/              Browser renderer for models and zones (Lune + three.js)
+src/client/                 ClientController, HUD, VFX, ShopClient, EggHatch, PetFollower, Environment, ClientState, QATour
 src/shop/ShopConfig.luau    Shop kit config: Upgrades / Throwables / Pets / Zones tabs
 ```
 

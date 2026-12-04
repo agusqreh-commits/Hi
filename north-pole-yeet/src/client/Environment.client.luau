@@ -4,7 +4,6 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -13,7 +12,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local ModelFactory = require(Shared.ModelFactory)
 
-local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 
 -- Lighting presets -------------------------------------------------------------
@@ -396,10 +394,8 @@ RunService.RenderStepped:Connect(function()
 	local now = os.clock()
 	local serverTime = workspace:GetServerTimeNow()
 
-	local character = player.Character
-	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local focus = if hrp then hrp.Position else camera.CFrame.Position
-	applyZone(Config.ZoneFromPosition(focus))
+	-- Follow the camera so follow-cam and the QA tour get the right zone lighting.
+	applyZone(Config.ZoneFromPosition(camera.CFrame.Position))
 	snowPart.CFrame = CFrame.new(camera.CFrame.Position + Vector3.new(0, 45, 0))
 
 	for _, s in spinners do

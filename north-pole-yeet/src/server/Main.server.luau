@@ -12,6 +12,7 @@ local DataManager = require(Server.DataManager)
 local ThrowService = require(Server.ThrowService)
 local ShopService = require(Server.ShopService)
 local BossService = require(Server.BossService)
+local SelfTest = require(Server.SelfTest)
 
 local world = WorldBuilder.Build()
 BossService.Init(world.Yeti)
@@ -20,3 +21,6 @@ ShopService.Init(world)
 DataManager.Init()
 
 print(string.format("[NorthPoleYeet] World ready: %d pads, %d rings, %d targets", #world.Pads, #world.Rings, #world.Sensors))
+
+-- Studio only: automatic playtest report in Output (see SelfTest.luau).
+SelfTest.Run(world)
