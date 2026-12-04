@@ -1,0 +1,103 @@
+--!strict
+-- Renders every player's equipped cube pets locally and bobs them behind the
+-- character. The server only replicates the "EquippedPets" attribute.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local ModelFactory = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ModelFactory"))
+
+type Entry = { Key: string, Pets: { Model }, Offsets: { CFrame } }
+
+local entries: { [Player]: Entry } = {}
+local folder = Instance.new("Folder")
+folder.Name = "Pets"
+folder.Parent = workspace
+
+local function clear(player: Player)
+	local entry = entries[player]
+	if entry then
+		for _, pet in entry.Pets do
+			pet:Destroy()
+		end
+		entries[player] = nil
+	end
+end
+
+local function rebuild(player: Player)
+	local key = player:GetAttribute("EquippedPets")
+	local keyText = if type(key) == "string" then key else ""
+	local existing = entries[player]
+	if existing and existing.Key == keyText then
+		return
+	end
+	clear(player)
+	local entry: Entry = { Key = keyText, Pets = {}, Offsets = {} }
+	local ids = string.split(keyText, ",")
+	local count = 0
+	for _, id in ids do
+		if id ~= "" then
+			count += 1
+		end
+	end
+	local index = 0
+	for _, id in ids do
+		if id ~= "" then
+			index += 1
+			local pet = ModelFactory.Pet(id)
+			for _, d in pet:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.Anchored = true
+					d.CanCollide = false
+					d.CanQuery = false
+					d.CanTouch = false
+					d.CastShadow = false
+				end
+			end
+			pet.Parent = folder
+			table.insert(entry.Pets, pet)
+			-- Fan pets out in an arc behind the shoulders.
+			local spread = if count > 1 then (index - 1) / (count - 1) - 0.5 else 0
+			local angle = spread * math.rad(110)
+			local radius = 5.5
+			table.insert(entry.Offsets, CFrame.new(math.sin(angle) * radius, 1.5, math.cos(angle) * radius))
+		end
+	end
+	entries[player] = entry
+end
+
+local function watch(player: Player)
+	player:GetAttributeChangedSignal("EquippedPets"):Connect(function()
+		rebuild(player)
+	end)
+	rebuild(player)
+end
+
+Players.PlayerAdded:Connect(watch)
+for _, player in Players:GetPlayers() do
+	watch(player)
+end
+Players.PlayerRemoving:Connect(clear)
+
+RunService.RenderStepped:Connect(function(dt)
+	local t = os.clock()
+	local alpha = 1 - math.exp(-dt * 8)
+	for player, entry in entries do
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		for i, pet in entry.Pets do
+			if hrp then
+				local base = hrp.CFrame * entry.Offsets[i]
+				local bob = math.sin(t * 3 + i) * 0.45
+				local target = CFrame.new(base.Position + Vector3.new(0, bob, 0)) * hrp.CFrame.Rotation * CFrame.Angles(0, math.sin(t * 1.5 + i) * 0.2, 0)
+				local current = pet:GetPivot()
+				if (current.Position - target.Position).Magnitude > 60 then
+					pet:PivotTo(target)
+				else
+					pet:PivotTo(current:Lerp(target, alpha))
+				end
+			end
+		end
+	end
+end)
