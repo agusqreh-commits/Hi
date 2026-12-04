@@ -16,6 +16,7 @@ local Formulas = require(Shared.Formulas)
 local Remotes = require(Shared.Remotes)
 local ClientState = require(script.Parent:WaitForChild("ClientState"))
 local HUD = require(script.Parent:WaitForChild("HUD"))
+local VFX = require(script.Parent:WaitForChild("VFX"))
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -124,6 +125,12 @@ local function releaseCharge()
 	end
 	charging = false
 	Remotes.Event("RequestThrow"):FireServer(currentCharge, camera.CFrame.LookVector)
+	VFX.SetCharge(false, 0, false)
+	local state = ClientState.State
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if hrp and state then
+		VFX.ReleaseBurst(hrp.Position, currentCharge, Formulas.IsPerfect(state, currentCharge))
+	end
 	ClientState.PlaySound("WooshSound", 0.9 + currentCharge * 0.4)
 	-- Quick FOV punch on release.
 	TweenService:Create(camera, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true), { FieldOfView = 78 }):Play()
@@ -215,7 +222,9 @@ RunService.RenderStepped:Connect(function()
 		if charging then
 			currentCharge = Formulas.ChargeAt(os.clock() - chargeStart)
 			HUD.SetCharge(currentCharge, true)
-			HUD.SetPerfectFlash(Formulas.IsPerfect(state, currentCharge))
+			local perfect = Formulas.IsPerfect(state, currentCharge)
+			HUD.SetPerfectFlash(perfect)
+			VFX.SetCharge(true, currentCharge, perfect)
 			updatePreview(state, currentPad, currentCharge)
 		else
 			HUD.SetCharge(0, false)
@@ -225,6 +234,7 @@ RunService.RenderStepped:Connect(function()
 	else
 		if charging then
 			charging = false
+			VFX.SetCharge(false, 0, false)
 		end
 		hideDots()
 		HUD.SetOnPad(false, if following then "" else "Walk onto the glowing THROW pad to start yeeting!")
@@ -275,6 +285,9 @@ Remotes.Event("ThrowFeedback").OnClientEvent:Connect(function(kind: string, data
 			ClientState.PlaySound("SparkleSound")
 		end
 		local projectile = data.Projectile
+		if typeof(projectile) == "Instance" and projectile:IsA("Model") then
+			VFX.AttachTrail(projectile, projectile.Name, data.Perfect == true)
+		end
 		if state and state.FollowCam and typeof(projectile) == "Instance" and projectile:IsA("Model") and projectile.PrimaryPart then
 			following = true
 			camera.CameraSubject = projectile.PrimaryPart
@@ -288,6 +301,12 @@ Remotes.Event("ThrowFeedback").OnClientEvent:Connect(function(kind: string, data
 		HUD.Popup("RING x" .. data.Mult .. "!", Color3.fromRGB(120, 255, 160), worldToScreen(data.Position))
 		ClientState.PlaySound("ArpSound", 1 + ringCount * 0.12)
 		ClientState.Burst("Sparkles", data.Position, 3)
+		VFX.Flash(data.Position, Color3.fromRGB(150, 255, 190), 22)
+		VFX.Shake(0.6, 0.2)
+	elseif kind == "Impact" then
+		VFX.SnowSplash(data.Position, data.Scale or 1)
+		VFX.Shake(0.8, 0.25)
+		ClientState.PlaySound("SlapSound", 0.8, 0.5)
 	elseif kind == "Hit" then
 		HUD.SetCombo(data.Combo)
 		local text = HIT_TEXT[data.Kind] or "HIT!"
@@ -299,6 +318,8 @@ Remotes.Event("ThrowFeedback").OnClientEvent:Connect(function(kind: string, data
 		HUD.Popup(text, Color3.fromRGB(255, 200, 80), worldToScreen(data.Position))
 		ClientState.PlaySound(if data.Kind == "Chute" then "FireworksSound" else "ConfettiSound")
 		ClientState.Burst(if data.Kind == "Yeti" or data.Kind == "Snowman" then "Explosion" else "Confetti", data.Position, 3)
+		VFX.Flash(data.Position, Color3.fromRGB(255, 220, 90), if data.Kind == "Chute" or data.Kind == "Yeti" then 30 else 16)
+		VFX.Shake(if data.Kind == "Yeti" or data.Kind == "Chute" then 2 else 1.2, 0.35)
 	elseif kind == "Land" then
 		HUD.SetDistance(data.Distance)
 		HUD.Popup("+" .. Formulas.FormatNumber(data.Coins) .. " Coins!", Color3.fromRGB(255, 215, 60))
@@ -306,6 +327,7 @@ Remotes.Event("ThrowFeedback").OnClientEvent:Connect(function(kind: string, data
 			HUD.Popup("+" .. Formulas.FormatNumber(data.XP) .. " Cheer", Color3.fromRGB(140, 200, 255), nil)
 		end)
 		ClientState.PlaySound("CashSound")
+		HUD.FlyCoins(math.clamp(math.floor(data.Coins / 25), 4, 18))
 		if data.NewBest then
 			task.delay(0.6, function()
 				HUD.Popup("NEW BEST! " .. Formulas.FormatNumber(data.Distance) .. "m", Color3.fromRGB(255, 120, 200), nil, true)

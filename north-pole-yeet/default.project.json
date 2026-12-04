@@ -72,6 +72,13 @@
           "Threshold": 1.6
         }
       },
+      "SunRays": {
+        "$className": "SunRaysEffect",
+        "$properties": {
+          "Intensity": 0.06,
+          "Spread": 0.7
+        }
+      },
       "ColorCorrection": {
         "$className": "ColorCorrectionEffect",
         "$properties": {

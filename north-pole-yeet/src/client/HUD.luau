@@ -427,6 +427,19 @@ function HUD.Popup(text: string, color: Color3?, screenPos: Vector2?, big: boole
 	end)
 end
 
+-- Coins fly from screen centre into the coin pill.
+local VFX = require(script.Parent:WaitForChild("VFX"))
+function HUD.FlyCoins(count: number)
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local k = uiScale.Scale
+	local from = cam.ViewportSize / 2 / k
+	local pillPos = (coinsLabel.AbsolutePosition + coinsLabel.AbsoluteSize / 2) / k
+	VFX.FlyCoins(screen, from, pillPos, count)
+end
+
 -- Setters ----------------------------------------------------------------------
 
 function HUD.SetCharge(charge: number, charging: boolean)

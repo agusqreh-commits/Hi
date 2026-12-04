@@ -51,6 +51,7 @@ end
 
 local function addRing(world: World, parent: Instance, zone: number, cf: CFrame, radius: number, mult: number, palette: { Color3 }?)
 	local ring = place(ModelFactory.TargetRing(radius, mult, palette), cf, parent)
+	CollectionService:AddTag(ring, "TargetRing")
 	table.insert(world.Rings, {
 		Zone = zone,
 		Center = ring.PrimaryPart :: BasePart,
@@ -99,27 +100,39 @@ local function addPrompt(parent: BasePart, action: string, object: string, name:
 	return prompt
 end
 
-local function addNPCs(parent: Instance, origin: CFrame)
-	local santa = place(ModelFactory.SantaCoach(), origin * CFrame.new(18, 0, -4) * CFrame.Angles(0, math.rad(60), 0), parent)
+-- Launch-area layout in the origin's frame (origins are rotated 180°, so local +X is
+-- world -X and local +Z points back toward the spawn). `spread` widens the layout
+-- where the floor allows it (the workshop dais is larger than the village deck).
+local function addNPCs(parent: Instance, origin: CFrame, spread: number)
+	local s = spread
+	local santa = place(ModelFactory.SantaCoach(), origin * CFrame.new(18 * s, 0, -6) * CFrame.Angles(0, math.rad(60), 0), parent)
 	addPrompt(santa.PrimaryPart :: BasePart, "Daily Quests", "Santa Coach", "QuestPrompt")
-	local elf = place(ModelFactory.WorkshopElf(), origin * CFrame.new(-18, 0, -4) * CFrame.Angles(0, math.rad(-60), 0), parent)
+	local elf = place(ModelFactory.WorkshopElf(), origin * CFrame.new(-18 * s, 0, -6) * CFrame.Angles(0, math.rad(-60), 0), parent)
 	addPrompt(elf.PrimaryPart :: BasePart, "Open Shop", "Workshop Elf", "ShopPrompt")
 
-	-- Stall behind the elf.
-	local stallCf = origin * CFrame.new(-17, 0, 6)
+	-- Shop stall beside the elf, long side running along the deck edge.
+	local stallCf = origin * CFrame.new(-19.5 * s, 0, -19) * CFrame.Angles(0, math.rad(90), 0)
 	part(parent, Vector3.new(10, 4, 4), stallCf * CFrame.new(0, 2, 0), C.Brown, { Material = Enum.Material.WoodPlanks })
+	part(parent, Vector3.new(10.4, 0.5, 4.4), stallCf * CFrame.new(0, 4.25, 0), C.Gold, { Reflectance = 0.15 })
 	ModelFactory.StripedPost(parent, stallCf * CFrame.new(-4.5, 0, 0), 10, 0.8)
 	ModelFactory.StripedPost(parent, stallCf * CFrame.new(4.5, 0, 0), 10, 0.8)
 	for i = 0, 5 do
 		part(parent, Vector3.new(1.8, 0.6, 5), stallCf * CFrame.new(-4.5 + i * 1.8, 10.2, 0), if i % 2 == 0 then C.Red else C.White)
 	end
+	for i = 0, 2 do
+		place(ModelFactory.Gift(1.6, if i == 1 then C.Green else C.Red, C.Gold), stallCf * CFrame.new(-2.5 + i * 2.5, 4.5, 0), parent)
+	end
 
-	-- Egg dispenser pedestal.
-	-- Kept clear of the launch pad (radius 10) and the workshop dais (radius 17).
-	local eggCf = origin * CFrame.new(-19, 0, -19)
+	-- Egg dispenser pedestal, front-left of the pad.
+	local eggCf = origin * CFrame.new(18 * s, 0, -22)
 	local pedestal = ModelFactory.Part(parent, Vector3.new(1.5, 6, 6), eggCf * CFrame.new(0, 0.75, 0) * CFrame.Angles(0, 0, math.rad(90)), C.Gold, {
 		Shape = Enum.PartType.Cylinder,
 		Material = Enum.Material.Foil,
+	})
+	ModelFactory.Part(parent, Vector3.new(0.4, 6.6, 6.6), eggCf * CFrame.new(0, 1.6, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 220, 90), {
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon,
+		CanCollide = false,
 	})
 	local egg = place(ModelFactory.Egg(), eggCf * CFrame.new(0, 4, 0), parent)
 	egg:ScaleTo(1.4)
@@ -129,12 +142,15 @@ local function addNPCs(parent: Instance, origin: CFrame)
 	addPrompt(pedestal, "Hatch (" .. Config.Egg.Cost .. " Coins)", Config.Egg.Name, "EggPrompt")
 end
 
-local function addPortals(parent: Instance, origin: CFrame, current: number)
+-- Portals stand in the back corners facing inward, off the spawn camera's line of sight.
+local function addPortals(parent: Instance, origin: CFrame, current: number, spread: number)
 	local slot = 0
 	for _, zone in Config.Zones do
 		if zone.Index ~= current then
 			local color = if zone.Index == 1 then C.Green elseif zone.Index == 2 then C.Gold else Color3.fromRGB(150, 110, 255)
-			local portal = place(ModelFactory.Portal(zone.Short, color), origin * CFrame.new(-8 + slot * 16, 0, 10), parent)
+			local side = if slot == 0 then -1 else 1
+			local cf = origin * CFrame.new(side * 17 * spread, 0, 5) * CFrame.Angles(0, math.rad(-side * 90), 0)
+			local portal = place(ModelFactory.Portal(zone.Short, color), cf, parent)
 			local prompt = addPrompt(portal.PrimaryPart :: BasePart, "Travel", zone.Name, "PortalPrompt", 12)
 			prompt:SetAttribute("TargetZone", zone.Index)
 			slot += 1
@@ -162,6 +178,63 @@ local function scatterGifts(parent: Instance, origin: Vector3, y: number, around
 	end
 end
 
+-- Soft snow drifts beside the runway and a ring of low-poly mountains on the horizon
+-- so the snowfield never reads as an endless flat plane.
+local function ellipsoid(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, collide: boolean): Part
+	local p = part(parent, size, cf, color, { Material = material, CanCollide = collide, Name = "Scenery" })
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = p
+	return p
+end
+
+local function addScenery(parent: Instance, origin: Vector3, y: number, rng: Random, snow: Color3, rock: Color3, zMax: number)
+	-- Drifts (kept off the centre of the runway).
+	for _ = 1, 40 do
+		local side = if rng:NextNumber() < 0.5 then -1 else 1
+		local x = side * rng:NextNumber(38, 230)
+		local z = rng:NextNumber(-60, zMax)
+		local w = rng:NextNumber(16, 46)
+		ellipsoid(parent, Vector3.new(w, rng:NextNumber(4, 9), w * rng:NextNumber(0.5, 0.9)), CFrame.new(origin + Vector3.new(x, y, z)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), snow, Enum.Material.Snow, true)
+	end
+	-- Mountains: a rocky base with a snow cap, both flanks and the far end.
+	local function mountain(pos: Vector3, w: number, h: number)
+		ellipsoid(parent, Vector3.new(w, h * 2, w * 0.8), CFrame.new(pos), rock, Enum.Material.Rock, false)
+		ellipsoid(parent, Vector3.new(w * 0.62, h * 1.1, w * 0.52), CFrame.new(pos + Vector3.new(0, h * 0.62, 0)), snow, Enum.Material.Snow, false)
+	end
+	for i = 0, 7 do
+		for _, side in { -1, 1 } do
+			local z = -200 + i * (zMax + 400) / 7 + rng:NextNumber(-60, 60)
+			mountain(origin + Vector3.new(side * rng:NextNumber(700, 950), y, z), rng:NextNumber(380, 620), rng:NextNumber(170, 300))
+		end
+	end
+	for i = 0, 3 do
+		mountain(origin + Vector3.new(-900 + i * 600 + rng:NextNumber(-80, 80), y, zMax + 700), rng:NextNumber(450, 650), rng:NextNumber(220, 330))
+	end
+end
+
+-- Clusters of glowing ice crystals (glacier zone).
+local function crystalCluster(parent: Instance, pos: Vector3, scale: number, rng: Random)
+	for k = 1, 5 do
+		local h = rng:NextNumber(6, 16) * scale
+		local w = h * 0.28
+		local tilt = CFrame.Angles(rng:NextNumber(-0.5, 0.5), rng:NextNumber(0, 6.28), rng:NextNumber(-0.5, 0.5))
+		local p = part(parent, Vector3.new(w, h, w), CFrame.new(pos) * tilt * CFrame.new(0, h / 2, 0), Color3.fromRGB(120, 230, 255), {
+			Material = Enum.Material.Glass,
+			Transparency = 0.15,
+			CanCollide = false,
+		})
+		p.CastShadow = false
+		if k == 1 then
+			local l = Instance.new("PointLight")
+			l.Color = Color3.fromRGB(110, 230, 255)
+			l.Range = 22 * scale
+			l.Brightness = 1.6
+			l.Parent = p
+		end
+	end
+end
+
 --------------------------------------------------------------------------------
 -- Zone 1: Cozy Toy Village
 --------------------------------------------------------------------------------
@@ -173,7 +246,7 @@ local function buildVillage(world: World, root: Folder, rng: Random)
 	folder.Name = zone.Id
 	folder.Parent = root
 
-	snowGround(folder, o, 0, 520, -120, 4000)
+	snowGround(folder, o, 0, 2000, -300, 4000)
 
 	-- Raised wooden launch deck with candy cane railings and stairs.
 	local deckY = 12
@@ -195,8 +268,8 @@ local function buildVillage(world: World, root: Folder, rng: Random)
 	local padCf = CFrame.new(o + Vector3.new(0, deckY, -4)) * CFrame.Angles(0, math.rad(180), 0)
 	addPad(world, folder, 1, padCf)
 	local deckOrigin = CFrame.new(o + Vector3.new(0, deckY, -16)) * CFrame.Angles(0, math.rad(180), 0)
-	addNPCs(folder, deckOrigin)
-	addPortals(folder, deckOrigin, 1)
+	addNPCs(folder, deckOrigin, 1)
+	addPortals(folder, deckOrigin, 1, 1)
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "VillageSpawn"
@@ -253,6 +326,7 @@ local function buildVillage(world: World, root: Folder, rng: Random)
 	-- Chimney targets.
 	for _, pos in { Vector3.new(-26, 0, 85), Vector3.new(24, 0, 150), Vector3.new(-6, 0, 230), Vector3.new(30, 0, 320), Vector3.new(-28, 0, 410), Vector3.new(4, 0, 470) } do
 		local chimney = place(ModelFactory.Chimney(), CFrame.new(o + pos), folder)
+		CollectionService:AddTag(chimney, "ChimneySmoke")
 		sensor(world, chimney:FindFirstChild("Sensor") :: BasePart, "Chimney", 150, 1)
 	end
 
@@ -294,6 +368,7 @@ local function buildVillage(world: World, root: Folder, rng: Random)
 	ModelFactory.BullseyeDisc(folder, CFrame.new(pondCenter + Vector3.new(0, 0.3, 0)) * CFrame.Angles(math.rad(90), 0, 0), 56, 0.1, 6)
 
 	scatterTrees(folder, o, 0, 90, 220, 700, 1400, 18, rng)
+	addScenery(folder, o, 0, rng, C.Snow, Color3.fromRGB(110, 120, 140), 1500)
 end
 
 --------------------------------------------------------------------------------
@@ -376,8 +451,8 @@ local function buildWorkshop(world: World, root: Folder, rng: Random)
 	local padCf = CFrame.new(o + Vector3.new(0, 6, 0)) * CFrame.Angles(0, math.rad(180), 0)
 	addPad(world, folder, 2, padCf)
 	local floorOrigin = CFrame.new(o + Vector3.new(0, 0, -18)) * CFrame.Angles(0, math.rad(180), 0)
-	addNPCs(folder, floorOrigin)
-	addPortals(folder, floorOrigin, 2)
+	addNPCs(folder, floorOrigin, 1.3)
+	addPortals(folder, floorOrigin, 2, 1.3)
 
 	-- Conveyor belts carrying presents across the hall.
 	for i, z in { 160, 330, 520, 760 } do
@@ -455,7 +530,7 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 
 	local ice = Color3.fromRGB(170, 215, 245)
 	local deepIce = Color3.fromRGB(90, 150, 210)
-	snowGround(folder, o, -30, 600, -200, 4200, ice, Enum.Material.Glacier)
+	snowGround(folder, o, -30, 2000, -400, 4400, ice, Enum.Material.Glacier)
 
 	-- Icy mountain with the launch ramp on top.
 	local peakY = 120
@@ -473,8 +548,8 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 	local padCf = CFrame.new(o + Vector3.new(0, peakY, -24)) * CFrame.Angles(0, math.rad(180), 0)
 	addPad(world, folder, 3, padCf)
 	local peakOrigin = CFrame.new(o + Vector3.new(0, peakY, -60)) * CFrame.Angles(0, math.rad(180), 0)
-	addNPCs(folder, peakOrigin)
-	addPortals(folder, peakOrigin, 3)
+	addNPCs(folder, peakOrigin, 1.25)
+	addPortals(folder, peakOrigin, 3, 1.25)
 
 	-- Canyon walls.
 	for i = 0, 9 do
@@ -591,6 +666,14 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 		place(ModelFactory.DistanceArch(d .. "m", 120), CFrame.new(o + Vector3.new(0, -30, -24 + d)), folder)
 	end
 	scatterTrees(folder, o, -30, 120, 170, 0, 1400, 24, rng)
+	addScenery(folder, o, -30, rng, Color3.fromRGB(215, 235, 255), Color3.fromRGB(60, 80, 120), 1500)
+	for _ = 1, 22 do
+		local side = if rng:NextNumber() < 0.5 then -1 else 1
+		crystalCluster(folder, o + Vector3.new(side * rng:NextNumber(40, 170), -30, rng:NextNumber(40, 1100)), rng:NextNumber(1, 2.2), rng)
+	end
+	for _, pos in { Vector3.new(-38, 120, -110), Vector3.new(38, 120, -100), Vector3.new(-30, 120, -8), Vector3.new(30, 120, -12) } do
+		crystalCluster(folder, o + pos, 0.8, rng)
+	end
 end
 
 function WorldBuilder.Build(): World
@@ -643,6 +726,16 @@ function WorldBuilder.Build(): World
 	beltFolder.Parent = root
 
 	root.Parent = workspace
+
+	-- Volumetric clouds (the client adjusts cover per zone).
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if terrain and not terrain:FindFirstChildOfClass("Clouds") then
+		local clouds = Instance.new("Clouds")
+		clouds.Cover = 0.55
+		clouds.Density = 0.6
+		clouds.Color = Color3.fromRGB(255, 255, 255)
+		clouds.Parent = terrain
+	end
 	return world
 end
 

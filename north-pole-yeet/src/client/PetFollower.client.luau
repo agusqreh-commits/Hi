@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local ModelFactory = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ModelFactory"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
 type Entry = { Key: string, Pets: { Model }, Offsets: { CFrame } }
 
@@ -54,6 +55,21 @@ local function rebuild(player: Player)
 					d.CanTouch = false
 					d.CastShadow = false
 				end
+			end
+			-- Rarity-coloured sparkle trail; legendaries shine brighter.
+			local def = Config.GetPet(id)
+			local body = pet.PrimaryPart
+			if def and body then
+				local e = Instance.new("ParticleEmitter")
+				e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+				e.Color = ColorSequence.new(Config.RarityColors[def.Rarity] or Color3.new(1, 1, 1))
+				e.LightEmission = 1
+				e.Size = NumberSequence.new(if def.Rarity == "Legendary" then 0.7 else 0.4, 0)
+				e.Lifetime = NumberRange.new(0.5, 0.9)
+				e.Rate = if def.Rarity == "Legendary" then 30 elseif def.Rarity == "Rare" then 16 else 6
+				e.Speed = NumberRange.new(0.5, 1.5)
+				e.SpreadAngle = Vector2.new(180, 180)
+				e.Parent = body
 			end
 			pet.Parent = folder
 			table.insert(entry.Pets, pet)

@@ -511,6 +511,7 @@ local function onRequestThrow(player: Player, charge: any, look: any)
 	throw.Root.Touched:Connect(function(hit: BasePart)
 		if throw.ImpactTime == nil and hit.CanCollide and os.clock() - now > 0.15 then
 			throw.ImpactTime = os.clock()
+			feedback(player, "Impact", { Position = throw.Root.Position - Vector3.new(0, 1.2, 0), Scale = 0.8 + throwable.Tier * 0.15 })
 		end
 	end)
 	feedback(player, "Launch", { Projectile = model, Perfect = perfect, Charge = charge, Speed = speed })

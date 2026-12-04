@@ -94,6 +94,36 @@ snow.Acceleration = Vector3.new(1.5, -1, 0.5)
 snow.RotSpeed = NumberRange.new(-60, 60)
 snow.Parent = snowPart
 
+-- Glittering "diamond dust" that hangs in the air near the player.
+local dust = Instance.new("ParticleEmitter")
+dust.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+dust.Color = ColorSequence.new(Color3.fromRGB(220, 240, 255), Color3.fromRGB(255, 250, 220))
+dust.LightEmission = 1
+dust.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0) })
+dust.Lifetime = NumberRange.new(2, 4)
+dust.Rate = 45
+dust.Speed = NumberRange.new(0.5, 1.5)
+dust.SpreadAngle = Vector2.new(180, 180)
+dust.RotSpeed = NumberRange.new(-120, 120)
+local dustPart = snowPart:Clone()
+dustPart.Name = "DiamondDust"
+dustPart:ClearAllChildren()
+dustPart.Size = Vector3.new(80, 30, 80)
+dustPart.Parent = camera
+dust.Parent = dustPart
+
+local sunRays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+local terrainClouds: Clouds? = nil
+task.spawn(function()
+	local terrain = workspace:WaitForChild("Terrain", 10)
+	local c = terrain and terrain:WaitForChild("Clouds", 30)
+	if c and c:IsA("Clouds") then
+		terrainClouds = c
+	end
+end)
+local CLOUD_COVER = { 0.55, 0.2, 0.35 }
+local CLOUD_COLOR = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 220, 190), Color3.fromRGB(120, 110, 200) }
+
 local currentZone = 0
 local function applyZone(index: number)
 	if index == currentZone then
@@ -119,6 +149,16 @@ local function applyZone(index: number)
 		TweenService:Create(colorCorrection, info, { TintColor = preset.Tint }):Play()
 	end
 	snow.Enabled = preset.Snow
+	dust.Color = if index == 3
+		then ColorSequence.new(Color3.fromRGB(120, 255, 210), Color3.fromRGB(190, 140, 255))
+		elseif index == 2 then ColorSequence.new(Color3.fromRGB(255, 220, 140), Color3.fromRGB(255, 170, 90))
+		else ColorSequence.new(Color3.fromRGB(220, 240, 255), Color3.fromRGB(255, 250, 220))
+	if terrainClouds then
+		TweenService:Create(terrainClouds, info, { Cover = CLOUD_COVER[index], Color = CLOUD_COLOR[index] }):Play()
+	end
+	if sunRays then
+		sunRays.Enabled = index == 1
+	end
 end
 
 -- Spinning gears / decorative eggs ------------------------------------------------
@@ -126,6 +166,24 @@ end
 type Spinner = { Model: Model, Home: CFrame, Axis: string, Speed: number }
 local spinners: { Spinner } = {}
 local function addSpinner(instance: Instance)
+	if instance:IsA("Model") and instance.Name == "HolidayEgg" and instance.PrimaryPart then
+		-- Egg pedestal: golden sparkles and a soft glow to draw players over.
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		e.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120), Color3.fromRGB(255, 120, 120))
+		e.LightEmission = 1
+		e.Size = NumberSequence.new(0.7, 0)
+		e.Lifetime = NumberRange.new(1, 1.8)
+		e.Rate = 20
+		e.Speed = NumberRange.new(1, 3)
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.Parent = instance.PrimaryPart
+		local l = Instance.new("PointLight")
+		l.Color = Color3.fromRGB(255, 200, 120)
+		l.Range = 16
+		l.Brightness = 1.5
+		l.Parent = instance.PrimaryPart
+	end
 	if instance:IsA("Model") then
 		local axis = instance:GetAttribute("SpinAxis")
 		local speed = instance:GetAttribute("SpinSpeed")
@@ -192,6 +250,147 @@ local function buildBelts()
 	end
 end
 task.spawn(buildBelts)
+
+-- Launch pads: rising sparkle column and a pulsing glow ring.
+type PadFx = { Ring: Part, Base: CFrame }
+local padFx: { PadFx } = {}
+local function addPad(pad: Instance)
+	if not pad:IsA("BasePart") then
+		return
+	end
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120), Color3.fromRGB(255, 255, 255))
+	e.LightEmission = 1
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
+	e.Lifetime = NumberRange.new(1.2, 2)
+	e.Rate = 25
+	e.Speed = NumberRange.new(3, 6)
+	-- Pad cylinders lie along their local X, so the Right face is the top of the pad.
+	e.EmissionDirection = Enum.NormalId.Right
+	e.SpreadAngle = Vector2.new(8, 8)
+	e.Parent = pad
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Material = Enum.Material.Neon
+	ring.Color = Color3.fromRGB(255, 220, 90)
+	ring.Size = Vector3.new(0.15, pad.Size.Y + 1, pad.Size.Z + 1)
+	ring.CFrame = pad.CFrame * CFrame.new(0.6, 0, 0)
+	ring.Transparency = 0.6
+	ring.Parent = camera
+	table.insert(padFx, { Ring = ring, Base = ring.CFrame })
+end
+for _, pad in CollectionService:GetTagged("LaunchPad") do
+	addPad(pad)
+end
+CollectionService:GetInstanceAddedSignal("LaunchPad"):Connect(addPad)
+
+-- Target rings slowly roll around their axis (the plane the server tests is unchanged).
+type RingFx = { Model: Model, Home: CFrame, Speed: number, Parts: { BasePart } }
+local ringFx: { RingFx } = {}
+local function addRing(m: Instance)
+	if not m:IsA("Model") then
+		return
+	end
+	local parts = {}
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") and d.Material == Enum.Material.Neon then
+			table.insert(parts, d)
+		end
+	end
+	table.insert(ringFx, { Model = m, Home = m:GetPivot(), Speed = 0.4 + (#ringFx % 3) * 0.15, Parts = parts })
+	local center = m.PrimaryPart
+	if center then
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		e.Color = ColorSequence.new(parts[1] and parts[1].Color or Color3.new(1, 1, 1))
+		e.LightEmission = 1
+		e.Size = NumberSequence.new(0.8, 0)
+		e.Lifetime = NumberRange.new(0.8, 1.4)
+		e.Rate = 18
+		e.Speed = NumberRange.new(0.5, 2)
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.Shape = Enum.ParticleEmitterShape.Sphere
+		e.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		e.Parent = center
+		center.Size = Vector3.new(m:GetExtentsSize().X * 0.9, m:GetExtentsSize().X * 0.9, 1)
+	end
+end
+for _, m in CollectionService:GetTagged("TargetRing") do
+	addRing(m)
+end
+CollectionService:GetInstanceAddedSignal("TargetRing"):Connect(addRing)
+
+-- Chimney smoke.
+local function addChimney(m: Instance)
+	if not m:IsA("Model") then
+		return
+	end
+	local cf, size = m:GetBoundingBox()
+	local holder = Instance.new("Part")
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(6, 1, 6)
+	holder.CFrame = CFrame.new(cf.Position + Vector3.new(0, size.Y / 2, 0))
+	holder.Parent = camera
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(235, 240, 250), Color3.fromRGB(180, 190, 205))
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 12) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+	e.Lifetime = NumberRange.new(4, 6)
+	e.Rate = 4
+	e.Speed = NumberRange.new(4, 7)
+	e.Acceleration = Vector3.new(3, 1, 1)
+	e.RotSpeed = NumberRange.new(-20, 20)
+	e.EmissionDirection = Enum.NormalId.Top
+	e.Parent = holder
+end
+for _, m in CollectionService:GetTagged("ChimneySmoke") do
+	addChimney(m)
+end
+CollectionService:GetInstanceAddedSignal("ChimneySmoke"):Connect(addChimney)
+
+-- Aurora ribbons gently wave and shimmer.
+type AuroraFx = { Part: BasePart, Home: CFrame, Phase: number }
+local auroraFx: { AuroraFx } = {}
+task.spawn(function()
+	local world = workspace:WaitForChild("World", 30)
+	local glacier = world and world:WaitForChild("Glacier", 30)
+	if glacier then
+		for i, d in glacier:GetChildren() do
+			if d:IsA("BasePart") and d.Name == "Aurora" then
+				table.insert(auroraFx, { Part = d, Home = d.CFrame, Phase = i * 0.37 })
+			end
+		end
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	local t = os.clock()
+	for i, p in padFx do
+		local pulse = (math.sin(t * 3 + i) + 1) / 2
+		p.Ring.Transparency = 0.35 + pulse * 0.5
+	end
+	for _, r in ringFx do
+		r.Model:PivotTo(r.Home * CFrame.Angles(0, 0, t * r.Speed))
+	end
+	if currentZone == 3 then
+		for _, a in auroraFx do
+			a.Part.CFrame = a.Home * CFrame.new(math.sin(t * 0.3 + a.Phase) * 25, math.sin(t * 0.5 + a.Phase) * 12, 0)
+			a.Part.Transparency = 0.62 + math.sin(t * 0.8 + a.Phase) * 0.12
+		end
+	end
+	dustPart.CFrame = CFrame.new(camera.CFrame.Position)
+end)
 
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
