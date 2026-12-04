@@ -37,7 +37,7 @@ local function animateFall(down: boolean)
 		return
 	end
 	local from = model:GetPivot()
-	local to = if down then home * CFrame.new(0, -6, 10) * CFrame.Angles(math.rad(-70), 0, 0) else home
+	local to = if down then home * CFrame.new(0, -6, 10) * CFrame.Angles(math.rad(70), 0, 0) else home
 	task.spawn(function()
 		local steps = 20
 		for i = 1, steps do

@@ -120,6 +120,12 @@ local function onCharacter(player: Player, character: Model)
 			d.CollisionGroup = PLAYER_GROUP
 		end
 	end)
+	-- Every respawn happens at the Village spawn.
+	if DataManager.Get(player) then
+		DataManager.Update(player, function(s)
+			s.CurrentZone = 1
+		end)
+	end
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid then
 		task.wait(0.5)
@@ -513,6 +519,8 @@ function ThrowService.Init(w: World)
 	rayParams.FilterDescendantsInstances = sensors
 
 	Remotes.Event("RequestThrow").OnServerEvent:Connect(onRequestThrow)
+	-- The first character usually spawns before the profile loads.
+	DataManager.Loaded:Connect(attachHeldItem)
 	RunService.Heartbeat:Connect(step)
 
 	local function hook(player: Player)

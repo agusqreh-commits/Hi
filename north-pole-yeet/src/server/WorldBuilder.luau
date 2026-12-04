@@ -100,9 +100,9 @@ local function addPrompt(parent: BasePart, action: string, object: string, name:
 end
 
 local function addNPCs(parent: Instance, origin: CFrame)
-	local santa = place(ModelFactory.SantaCoach(), origin * CFrame.new(16, 0, 2) * CFrame.Angles(0, math.rad(-120), 0), parent)
+	local santa = place(ModelFactory.SantaCoach(), origin * CFrame.new(16, 0, 2) * CFrame.Angles(0, math.rad(60), 0), parent)
 	addPrompt(santa.PrimaryPart :: BasePart, "Daily Quests", "Santa Coach", "QuestPrompt")
-	local elf = place(ModelFactory.WorkshopElf(), origin * CFrame.new(-16, 0, 4) * CFrame.Angles(0, math.rad(120), 0), parent)
+	local elf = place(ModelFactory.WorkshopElf(), origin * CFrame.new(-16, 0, 4) * CFrame.Angles(0, math.rad(-60), 0), parent)
 	addPrompt(elf.PrimaryPart :: BasePart, "Open Shop", "Workshop Elf", "ShopPrompt")
 
 	-- Stall behind the elf.
@@ -232,7 +232,7 @@ local function buildVillage(world: World, root: Folder, rng: Random)
 		for _, side in { -1, 1 } do
 			local z = 40 + i * 70 + (if side > 0 then 30 else 0)
 			local cottage = ModelFactory.Cottage(rng:NextNumber(20, 28), rng:NextNumber(16, 22), wallColors[(i % #wallColors) + 1], C.Red)
-			place(cottage, CFrame.new(o + Vector3.new(side * 95, 0, z)) * CFrame.Angles(0, math.rad(side * -90), 0), folder)
+			place(cottage, CFrame.new(o + Vector3.new(side * 95, 0, z)) * CFrame.Angles(0, math.rad(side * 90), 0), folder)
 		end
 	end
 
@@ -257,7 +257,8 @@ local function buildVillage(world: World, root: Folder, rng: Random)
 
 	-- Grumpy snowmen.
 	for _, pos in { Vector3.new(14, 0, 120), Vector3.new(-22, 0, 190), Vector3.new(18, 0, 280), Vector3.new(-12, 0, 380) } do
-		local cf = CFrame.new(o + pos) * CFrame.Angles(0, math.rad(180), 0)
+		-- ModelFactory models face -Z, toward the launch pad.
+		local cf = CFrame.new(o + pos)
 		local snowman = place(ModelFactory.Snowman(), cf, folder)
 		local box = makeSensorBox(snowman, Vector3.new(12, 24, 12), cf * CFrame.new(0, 12, 0))
 		sensor(world, box, "Snowman", 200, 1)
@@ -534,7 +535,7 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 		sensor(world, makeSensorBox(folder, Vector3.new(16, 16, 6), cf), "Bullseye", 900, 3)
 	end
 
-	local yeti = place(ModelFactory.YetiBoss(), CFrame.new(o + Vector3.new(0, 20, fortZ)) * CFrame.Angles(0, math.rad(180), 0), folder)
+	local yeti = place(ModelFactory.YetiBoss(), CFrame.new(o + Vector3.new(0, 20, fortZ)), folder)
 	world.Yeti = yeti
 	local yetiSensor = makeSensorBox(folder, Vector3.new(46, 52, 26), CFrame.new(o + Vector3.new(0, 46, fortZ)))
 	sensor(world, yetiSensor, "Yeti", 0, 3)
