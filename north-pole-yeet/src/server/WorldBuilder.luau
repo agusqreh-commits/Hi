@@ -178,7 +178,7 @@ local function scatterGifts(parent: Instance, origin: Vector3, y: number, around
 	end
 end
 
--- Soft snow drifts beside the runway and a ring of low-poly mountains on the horizon
+-- Soft snow drifts beside the runway (visual only: mesh ellipsoids would collide as boxes) and a ring of low-poly mountains on the horizon
 -- so the snowfield never reads as an endless flat plane.
 local function ellipsoid(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, collide: boolean): Part
 	local p = part(parent, size, cf, color, { Material = material, CanCollide = collide, Name = "Scenery" })
@@ -195,7 +195,7 @@ local function addScenery(parent: Instance, origin: Vector3, y: number, rng: Ran
 		local x = side * rng:NextNumber(38, 230)
 		local z = rng:NextNumber(-60, zMax)
 		local w = rng:NextNumber(16, 46)
-		ellipsoid(parent, Vector3.new(w, rng:NextNumber(4, 9), w * rng:NextNumber(0.5, 0.9)), CFrame.new(origin + Vector3.new(x, y, z)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), snow, Enum.Material.Snow, true)
+		ellipsoid(parent, Vector3.new(w, rng:NextNumber(4, 9), w * rng:NextNumber(0.5, 0.9)), CFrame.new(origin + Vector3.new(x, y, z)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), snow, Enum.Material.Snow, false)
 	end
 	-- Mountains: a rocky base with a snow cap, both flanks and the far end.
 	local function mountain(pos: Vector3, w: number, h: number)
@@ -389,7 +389,7 @@ local function buildWorkshop(world: World, root: Folder, rng: Random)
 	for _, side in { -1, 1 } do
 		part(folder, Vector3.new(6, hallHeight, hallLength), CFrame.new(o + Vector3.new(side * (hallWidth / 2 + 3), hallHeight / 2, -60 + hallLength / 2)), Color3.fromRGB(120, 70, 40), wood)
 	end
-	part(folder, Vector3.new(hallWidth + 12, 6, hallLength), CFrame.new(o + Vector3.new(0, hallHeight + 3, -60 + hallLength / 2)), Color3.fromRGB(90, 52, 30), wood)
+	part(folder, Vector3.new(hallWidth + 12, 6, hallLength), CFrame.new(o + Vector3.new(0, hallHeight + 3, -60 + hallLength / 2)), Color3.fromRGB(150, 98, 60), wood)
 	part(folder, Vector3.new(hallWidth, hallHeight, 6), CFrame.new(o + Vector3.new(0, hallHeight / 2, -63)), Color3.fromRGB(120, 70, 40), wood)
 	local farWall = part(folder, Vector3.new(hallWidth, hallHeight, 6), CFrame.new(o + Vector3.new(0, hallHeight / 2, -60 + hallLength + 3)), Color3.fromRGB(120, 70, 40), wood)
 	CollectionService:AddTag(farWall, "Ground")
@@ -429,6 +429,68 @@ local function buildWorkshop(world: World, root: Folder, rng: Random)
 			l.Range = 40
 			l.Brightness = 2
 			l.Parent = fire
+		end
+	end
+
+	-- Wainscoting, garlands, wreaths and frosty windows along both walls.
+	local zStart, zLen = -60, hallLength
+	for _, side in { -1, 1 } do
+		local wx = side * (hallWidth / 2 - 0.4)
+		part(folder, Vector3.new(1, 22, zLen), CFrame.new(o + Vector3.new(wx, 11, zStart + zLen / 2)), Color3.fromRGB(150, 30, 40), { Material = Enum.Material.Fabric, CanCollide = false })
+		part(folder, Vector3.new(1.3, 1.5, zLen), CFrame.new(o + Vector3.new(wx, 22.5, zStart + zLen / 2)), C.Gold, { Reflectance = 0.2, CanCollide = false })
+		-- Pine garland swag with bulbs.
+		part(folder, Vector3.new(zLen, 3, 3), CFrame.new(o + Vector3.new(side * (hallWidth / 2 - 2), 48, zStart + zLen / 2)) * CFrame.Angles(0, math.rad(90), 0), C.DarkGreen, {
+			Shape = Enum.PartType.Cylinder,
+			CanCollide = false,
+		})
+		for b = 0, 55 do
+			part(folder, Vector3.new(1.8, 1.8, 1.8), CFrame.new(o + Vector3.new(side * (hallWidth / 2 - 3.6), 47, zStart + 10 + b * 26)), ModelFactory.BulbColors[(b % 5) + 1], {
+				Shape = Enum.PartType.Ball,
+				Material = Enum.Material.Neon,
+				CanCollide = false,
+			})
+		end
+		for k = 0, 8 do
+			local z = 30 + k * 160
+			-- Wreath with a red bow.
+			local wreathCf = CFrame.new(o + Vector3.new(side * (hallWidth / 2 - 1.5), 34, z)) * CFrame.Angles(0, math.rad(side * 90), 0)
+			ModelFactory.Ring(folder, wreathCf, 5, 2.4, 14, function(n)
+				return if n % 2 == 0 then C.DarkGreen else C.Green
+			end, { CanCollide = false })
+			for n = 0, 4 do
+				local a = n / 5 * math.pi * 2
+				part(folder, Vector3.new(0.9, 0.9, 0.9), wreathCf * CFrame.new(math.cos(a) * 5, math.sin(a) * 5, -1), C.Red, {
+					Shape = Enum.PartType.Ball,
+					Material = Enum.Material.Neon,
+					CanCollide = false,
+				})
+			end
+			part(folder, Vector3.new(3, 2, 1), wreathCf * CFrame.new(0, -5.5, -1), C.Red, { CanCollide = false })
+			-- Frosty night window above.
+			local winCf = CFrame.new(o + Vector3.new(side * (hallWidth / 2 - 0.6), 110, z + 80)) * CFrame.Angles(0, math.rad(side * 90), 0)
+			part(folder, Vector3.new(26, 40, 0.6), winCf, Color3.fromRGB(90, 140, 230), { Material = Enum.Material.Neon, Transparency = 0.35, CanCollide = false })
+			for _, off in { Vector3.new(0, 21, 0), Vector3.new(0, -21, 0) } do
+				part(folder, Vector3.new(30, 2.5, 1.4), winCf * CFrame.new(off), C.White, { CanCollide = false })
+			end
+			for _, x in { -14, 0, 14 } do
+				part(folder, Vector3.new(if x == 0 then 1.2 else 2.5, 44, 1.4), winCf * CFrame.new(x, 0, 0), C.White, { CanCollide = false })
+			end
+			part(folder, Vector3.new(30, 1.2, 1.4), winCf, C.White, { CanCollide = false })
+		end
+	end
+	-- Red carpet runner with gold edging down the hall.
+	part(folder, Vector3.new(36, 0.2, zLen - 40), CFrame.new(o + Vector3.new(0, 0.1, zStart + 20 + (zLen - 40) / 2)), Color3.fromRGB(170, 30, 40), { Material = Enum.Material.Fabric, CanCollide = false })
+	for _, x in { -18.5, 18.5 } do
+		part(folder, Vector3.new(1.5, 0.25, zLen - 40), CFrame.new(o + Vector3.new(x, 0.12, zStart + 20 + (zLen - 40) / 2)), C.Gold, { CanCollide = false })
+	end
+	-- Hanging candy-stripe banners between rafters.
+	for i = 0, 6 do
+		for _, x in { -80, 80 } do
+			local cf = CFrame.new(o + Vector3.new(x, hallHeight - 40, 40 + i * 200))
+			for k = 0, 4 do
+				part(folder, Vector3.new(12, 6, 0.3), cf * CFrame.new(0, -k * 6, 0), if k % 2 == 0 then C.Red else C.White, { CanCollide = false })
+			end
+			part(folder, Vector3.new(14, 1.2, 1.2), cf * CFrame.new(0, 3.5, 0), C.Gold, { CanCollide = false })
 		end
 	end
 
@@ -551,13 +613,26 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 	addNPCs(folder, peakOrigin, 1.25)
 	addPortals(folder, peakOrigin, 3, 1.25)
 
-	-- Canyon walls.
-	for i = 0, 9 do
+	-- Canyon walls: stacked, rounded ice cliffs with snow caps and icicles.
+	for i = 0, 11 do
 		for _, side in { -1, 1 } do
 			local h = rng:NextNumber(110, 190)
-			part(folder, Vector3.new(80, h, 220), CFrame.new(o + Vector3.new(side * rng:NextNumber(190, 230), h / 2 - 30, i * 210)) * CFrame.Angles(0, rng:NextNumber(-0.2, 0.2), 0), deepIce, {
-				Material = Enum.Material.Glacier,
-			})
+			local x = side * rng:NextNumber(200, 235)
+			local z = -40 + i * 175 + rng:NextNumber(-20, 20)
+			local base = o + Vector3.new(x, -30, z)
+			local tint = deepIce:Lerp(Color3.fromRGB(150, 200, 240), rng:NextNumber(0, 0.5))
+			ellipsoid(folder, Vector3.new(110, h * 2, 230), CFrame.new(base) * CFrame.Angles(0, rng:NextNumber(-0.3, 0.3), 0), tint, Enum.Material.Glacier, false)
+			ellipsoid(folder, Vector3.new(80, h * 1.2, 170), CFrame.new(base + Vector3.new(-side * 18, h * 0.35, rng:NextNumber(-30, 30))), tint:Lerp(Color3.new(1, 1, 1), 0.15), Enum.Material.Glacier, false)
+			ellipsoid(folder, Vector3.new(70, h * 0.35, 150), CFrame.new(base + Vector3.new(-side * 10, h * 0.92, 0)), Color3.fromRGB(235, 245, 255), Enum.Material.Snow, false)
+			for k = 0, 4 do
+				local len = rng:NextNumber(6, 16)
+				local icicle = part(folder, Vector3.new(1.6, len, 1.6), CFrame.new(base + Vector3.new(-side * 44, h * 0.55 - len / 2, -60 + k * 30)), Color3.fromRGB(200, 240, 255), {
+					Material = Enum.Material.Glass,
+					Transparency = 0.2,
+					CanCollide = false,
+				})
+				icicle.CastShadow = false
+			end
 		end
 	end
 
