@@ -155,7 +155,7 @@ local function hatchOne(petId: string)
 	rays.Visible = false
 	clearViewport()
 
-	local egg = ModelFactory.Egg()
+	local egg = ModelFactory.Egg(Config.GetEgg(pet.Egg) or Config.Eggs[1])
 	egg:PivotTo(CFrame.new(0, 0, 0))
 	egg:ScaleTo(0.2)
 	egg.Parent = viewport
@@ -200,10 +200,14 @@ local function hatchOne(petId: string)
 	nameLabel.Text = string.upper(pet.Name)
 	setRarityText(pet.Rarity)
 	bonusLabel.Text = "+" .. math.floor(pet.PowerBonus * 100) .. "% Throw Power   +" .. math.floor(pet.CoinBonus * 100) .. "% Coins"
-	if pet.Rarity == "Legendary" then
+	local rank = Config.RarityRank(pet.Rarity)
+	if rank >= Config.RarityRank("Legendary") then
 		burstInFront("Mythic")
 		ClientState.PlaySound("Confetti")
-	elseif pet.Rarity == "Rare" then
+		if pet.Rarity == "Mythic" then
+			ClientState.PlaySound("FireworksSound")
+		end
+	elseif rank >= Config.RarityRank("Rare") then
 		burstInFront("Epic")
 	else
 		burstInFront("Sparkles")

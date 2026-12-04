@@ -25,7 +25,7 @@ const unit = { box:new THREE.BoxGeometry(1,1,1), sphere:new THREE.SphereGeometry
 // Wedge: Roblox WedgePart slope faces -Z, tall back at +Z.
 const wedge = new THREE.BufferGeometry();
 { const v=[ -0.5,-0.5,-0.5, 0.5,-0.5,-0.5, 0.5,-0.5,0.5, -0.5,-0.5,0.5, -0.5,0.5,0.5, 0.5,0.5,0.5 ];
-  const i=[0,2,1, 0,3,2, 3,4,5, 3,5,2, 0,4,3, 1,2,5, 0,1,5, 0,5,4];
+  const i=[0,1,2, 0,2,3, 3,5,4, 3,2,5, 0,3,4, 1,5,2, 0,5,1, 0,4,5];
   wedge.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); wedge.setIndex(i); wedge.computeVertexNormals(); }
 unit.wedge = wedge.toNonIndexed(); unit.wedge.computeVertexNormals();
 function mat(p){

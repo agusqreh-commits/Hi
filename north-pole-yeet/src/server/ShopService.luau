@@ -87,6 +87,36 @@ local function tryZone(player: Player, state: State, zoneIndex: any): (boolean, 
 	return true, "Welcome to " .. zone.Name .. "!"
 end
 
+-- Rolls `n` pets from an egg, adds them to the player's inventory, re-equips the
+-- best pets and announces rare hatches to the server. Returns the pet ids.
+function ShopService.GrantHatch(player: Player, eggId: string, n: number): { string }
+	local state = DataManager.Get(player)
+	if not state then
+		return {}
+	end
+	local lucky = Formulas.BoostTimeLeft(state, "Luck") > 0
+	local results = {}
+	for _ = 1, n do
+		table.insert(results, Formulas.RollPet(rng, eggId, lucky))
+	end
+	DataManager.Update(player, function(s)
+		for _, petId in results do
+			s.Pets[petId] = (s.Pets[petId] or 0) + 1
+		end
+		s.EquippedPets = Formulas.BestPets(s)
+	end)
+	QuestService.Progress(player, "Hatch", n)
+	for _, petId in results do
+		local pet = Config.GetPet(petId)
+		if pet and Config.RarityRank(pet.Rarity) >= Config.RarityRank(Config.AnnounceRarity) then
+			local chance = Formulas.PetChance(petId)
+			local text = string.format("%s hatched a %s %s! (%s%%)", player.DisplayName, string.upper(pet.Rarity), pet.Name, if chance < 1 then string.format("%.2f", chance) else string.format("%.1f", chance))
+			Remotes.Event("Announce"):FireAllClients(text, Config.RarityColors[pet.Rarity])
+		end
+	end
+	return results
+end
+
 function ShopService.Init(w: WorldBuilder.World)
 	world = w
 
@@ -140,25 +170,24 @@ function ShopService.Init(w: WorldBuilder.World)
 		return true, "Equipped " .. throwable.Name
 	end)
 
-	bind("HatchEgg", function(player, state, count)
+	bind("HatchEgg", function(player, state, eggId, count)
+		local egg = if type(eggId) == "string" then Config.GetEgg(eggId) else nil
+		if not egg then
+			return false, "Bad egg"
+		end
+		local zone = Config.Zones[egg.Zone]
+		if not state.Zones[zone.Id] then
+			return false, "Unlock " .. zone.Name .. " first!"
+		end
 		local n = if count == 3 then 3 else 1
-		local cost = if n == 3 then Config.Egg.TripleCost else Config.Egg.Cost
+		local cost = if n == 3 then egg.TripleCost else egg.Cost
 		if state.Coins < cost then
 			return false, "Need " .. Formulas.FormatNumber(cost - state.Coins) .. " more Coins"
 		end
-		local results = {}
-		for _ = 1, n do
-			table.insert(results, Formulas.RollPet(rng))
-		end
 		DataManager.Update(player, function(s)
 			s.Coins -= cost
-			for _, petId in results do
-				s.Pets[petId] = (s.Pets[petId] or 0) + 1
-			end
-			s.EquippedPets = Formulas.BestPets(s)
 		end)
-		QuestService.Progress(player, "Hatch", n)
-		return true, "Hatched!", results
+		return true, "Hatched!", ShopService.GrantHatch(player, egg.Id, n)
 	end)
 
 	bind("EquipBestPets", function(player, state)

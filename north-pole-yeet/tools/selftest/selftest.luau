@@ -16,7 +16,6 @@ local Vector3 = roblox.Vector3
 local built = require("../lib/buildWorld")(process.args[1] or "../../src")
 local Config, Formulas, world = built.Config, built.Formulas, built.World
 
-local GROUND_Y = { 0, 0, -30 }
 local PROJECTILE_RADIUS = 1
 local GRAVITY = 196.2
 
@@ -164,10 +163,13 @@ for _, zone in Config.Zones do
 		check((prompts[prompt] or 0) == 1, name .. ": " .. prompt, name .. ": missing " .. prompt)
 	end
 	local portals = prompts.PortalPrompt or 0
-	check(portals == #Config.Zones - 1, name .. ": " .. portals .. " portals", name .. ": expected " .. (#Config.Zones - 1) .. " portals")
+	check(portals == 2, name .. ": " .. portals .. " portals", name .. ": expected 2 portals")
 end
-for _, index in { 1, 3 } do
-	local zone = Config.Zones[index]
+for _, zone in Config.Zones do
+	if zone.Indoor then
+		continue
+	end
+	local index = zone.Index
 	local missing = 0
 	for d = 0, 2000, 100 do
 		for _, x in { -600, 0, 600 } do
@@ -182,14 +184,15 @@ end
 -- Throws ----------------------------------------------------------------------
 local function fly(pad, throwable, state, label: string)
 	local speed = Formulas.LaunchSpeed(state, throwable.Id, 1, false)
-	local gravity = GRAVITY * throwable.GravityScale
-	local direction = Formulas.CapApex(Formulas.LaunchDirection(pad.Forward, pad.Forward), speed, gravity, Config.Zones[pad.Zone].MaxApex)
+	local zone = Config.Zones[pad.Zone]
+	local gravity = GRAVITY * Formulas.GravityScale(throwable, pad.Zone)
+	local direction = Formulas.CapApex(Formulas.LaunchDirection(pad.Forward, pad.Forward), speed, gravity, zone.MaxApex)
 	local origin = pad.Part.CFrame.Position + Vector3.new(0, 5.5, 0) + Vector3.new(direction.X, 0, direction.Z).Unit * 4
-	local predicted = predictRange(speed, direction, origin.Y, GROUND_Y[pad.Zone], gravity) + 4
+	local predicted = math.min(predictRange(speed, direction, origin.Y, zone.Origin.Y + zone.GroundY, gravity) + 4, zone.RunwayEnd or math.huge)
 	local pos, vel = origin, direction * speed
 	local dt, t = 1 / 120, 0
 	local hit, apex = nil, origin.Y
-	while t < Config.ProjectileLifetime and pos.Y > Config.Zones[pad.Zone].Origin.Y - 150 do
+	while t < Config.ProjectileLifetime and pos.Y > zone.Origin.Y + zone.GroundY - 150 do
 		local nextVel = vel - Vector3.new(0, gravity * dt, 0)
 		local step = (vel + nextVel) / 2 * dt
 		-- Like the in-game test, ignore contacts in the first 0.15s (the pad itself).
@@ -227,7 +230,7 @@ for _, pad in world.Pads do
 	for _, throwable in Config.Throwables do
 		fly(pad, throwable, defaultState(), zoneName(pad.Zone) .. " / " .. throwable.Short)
 	end
-	fly(pad, Config.Throwables[#Config.Throwables], maxed, zoneName(pad.Zone) .. " / MAXED SLEIGH")
+	fly(pad, Config.Throwables[#Config.Throwables], maxed, zoneName(pad.Zone) .. " / MAXED " .. Config.Throwables[#Config.Throwables].Short)
 end
 
 print(string.format("[SelfTest] OFFLINE SELF-TEST: %d passed, %d warnings, %d failed", counts.PASS, counts.WARN, counts.FAIL))

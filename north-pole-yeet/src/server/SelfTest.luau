@@ -23,9 +23,6 @@ local SelfTest = {}
 
 type Line = { Level: string, Text: string }
 
--- Approximate ground height of each zone's landing area.
-local GROUND_Y = { 0, 0, -30 }
-
 local lines: { Line } = {}
 local function report(level: string, text: string)
 	table.insert(lines, { Level = level, Text = text })
@@ -98,12 +95,15 @@ local function staticChecks(world: WorldBuilder.World)
 		for _, name in { "QuestPrompt", "ShopPrompt", "EggPrompt" } do
 			check((prompts[name] or 0) == 1, zoneName(zone.Index) .. ": " .. name, zoneName(zone.Index) .. ": missing " .. name)
 		end
-		check((prompts.PortalPrompt or 0) == #Config.Zones - 1, zoneName(zone.Index) .. ": " .. (prompts.PortalPrompt or 0) .. " portals", zoneName(zone.Index) .. ": expected " .. (#Config.Zones - 1) .. " portals")
+		check((prompts.PortalPrompt or 0) == 2, zoneName(zone.Index) .. ": " .. (prompts.PortalPrompt or 0) .. " portals", zoneName(zone.Index) .. ": expected 2 portals")
 	end
 
 	-- Ground all the way down the outdoor runways (the world edge used to be visible).
-	for _, index in { 1, 3 } do
-		local zone = Config.Zones[index]
+	for _, zone in Config.Zones do
+		if zone.Indoor then
+			continue
+		end
+		local index = zone.Index
 		local missing = 0
 		for d = 0, 2000, 100 do
 			for _, x in { -600, 0, 600 } do
@@ -121,17 +121,19 @@ type Throw = { Label: string, Zone: number, Model: Model, Root: BasePart, Origin
 
 local function launch(world: WorldBuilder.World, pad: WorldBuilder.Pad, throwable: Config.Throwable, state: Formulas.State, label: string): Throw
 	local speed = Formulas.LaunchSpeed(state, throwable.Id, 1, false)
-	local gravity = workspace.Gravity * throwable.GravityScale
-	local direction = Formulas.CapApex(Formulas.LaunchDirection(pad.Forward, pad.Forward), speed, gravity, Config.Zones[pad.Zone].MaxApex)
+	local zone = Config.Zones[pad.Zone]
+	local gravityScale = Formulas.GravityScale(throwable, pad.Zone)
+	local gravity = workspace.Gravity * gravityScale
+	local direction = Formulas.CapApex(Formulas.LaunchDirection(pad.Forward, pad.Forward), speed, gravity, zone.MaxApex)
 	local origin = pad.Part.Position + Vector3.new(0, 5.5, 0) + Vector3.new(direction.X, 0, direction.Z).Unit * 4
-	local model = ThrowService.SpawnProjectile(throwable, origin, direction * speed, false)
+	local model = ThrowService.SpawnProjectile(throwable, origin, direction * speed, false, gravityScale)
 	local throw: Throw = {
 		Label = label,
 		Zone = pad.Zone,
 		Model = model,
 		Root = model.PrimaryPart :: BasePart,
 		Origin = pad.Part.Position,
-		Predicted = predictRange(speed, direction, origin.Y, GROUND_Y[pad.Zone], gravity) + 4,
+		Predicted = math.min(predictRange(speed, direction, origin.Y, zone.Origin.Y + zone.GroundY, gravity) + 4, zone.RunwayEnd or math.huge),
 		Started = os.clock(),
 		Impact = nil,
 		ImpactDistance = nil,
@@ -181,7 +183,7 @@ local function throwChecks(world: WorldBuilder.World)
 			table.insert(throws, launch(world, pad, throwable, starter, zoneName(pad.Zone) .. " / " .. throwable.Short))
 			task.wait(0.05)
 		end
-		table.insert(throws, launch(world, pad, Config.Throwables[#Config.Throwables], maxed, zoneName(pad.Zone) .. " / MAXED SLEIGH"))
+		table.insert(throws, launch(world, pad, Config.Throwables[#Config.Throwables], maxed, zoneName(pad.Zone) .. " / MAXED " .. Config.Throwables[#Config.Throwables].Short))
 	end
 
 	local connection: RBXScriptConnection
@@ -195,7 +197,7 @@ local function throwChecks(world: WorldBuilder.World)
 				local d = Vector3.new(p.X - t.Origin.X, 0, p.Z - t.Origin.Z).Magnitude
 				t.Max = math.max(t.Max, d)
 				local settled = t.Impact ~= nil and now - (t.Impact :: number) > t.Settle
-				local fell = p.Y < Config.Zones[t.Zone].Origin.Y - 150
+				local fell = p.Y < Config.Zones[t.Zone].Origin.Y + Config.Zones[t.Zone].GroundY - 150
 				if settled or fell or now - t.Started > Config.ProjectileLifetime then
 					t.Done = true
 					if fell and not t.Impact then

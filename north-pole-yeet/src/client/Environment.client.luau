@@ -74,6 +74,49 @@ local PRESETS: { [number]: Preset } = {
 		Saturation = 0.05,
 		Snow = true,
 	},
+	[4] = {
+		-- Sugary afternoon: warm sun, pink haze.
+		ClockTime = 14.5,
+		Brightness = 2.8,
+		Ambient = Color3.fromRGB(150, 120, 140),
+		OutdoorAmbient = Color3.fromRGB(190, 160, 180),
+		AtmosphereColor = Color3.fromRGB(255, 205, 230),
+		AtmosphereDecay = Color3.fromRGB(255, 150, 200),
+		Density = 0.28,
+		Haze = 1.0,
+		Tint = Color3.fromRGB(255, 245, 250),
+		Saturation = 0.25,
+		Snow = false,
+	},
+	[5] = {
+		-- Golden-hour sunset above the clouds.
+		ClockTime = 17.6,
+		Brightness = 2.6,
+		Ambient = Color3.fromRGB(150, 125, 120),
+		OutdoorAmbient = Color3.fromRGB(200, 170, 160),
+		AtmosphereColor = Color3.fromRGB(255, 200, 160),
+		AtmosphereDecay = Color3.fromRGB(240, 130, 110),
+		Density = 0.25,
+		Haze = 1.4,
+		Tint = Color3.fromRGB(255, 240, 225),
+		Saturation = 0.2,
+		Snow = false,
+	},
+	[6] = {
+		-- Deep space: a dark sky so the stars and planets pop, but enough ambient
+		-- that the moon surface and deck still read.
+		ClockTime = 0,
+		Brightness = 1.5,
+		Ambient = Color3.fromRGB(110, 110, 150),
+		OutdoorAmbient = Color3.fromRGB(130, 130, 175),
+		AtmosphereColor = Color3.fromRGB(40, 30, 90),
+		AtmosphereDecay = Color3.fromRGB(60, 40, 140),
+		Density = 0.08,
+		Haze = 0,
+		Tint = Color3.fromRGB(235, 235, 255),
+		Saturation = 0.15,
+		Snow = false,
+	},
 }
 
 local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
@@ -131,8 +174,23 @@ task.spawn(function()
 		terrainClouds = c
 	end
 end)
-local CLOUD_COVER = { 0.55, 0.2, 0.35 }
-local CLOUD_COLOR = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 220, 190), Color3.fromRGB(120, 110, 200) }
+local CLOUD_COVER = { 0.55, 0.2, 0.35, 0.45, 0.6, 0 }
+local CLOUD_COLOR = {
+	Color3.fromRGB(255, 255, 255),
+	Color3.fromRGB(255, 220, 190),
+	Color3.fromRGB(120, 110, 200),
+	Color3.fromRGB(255, 200, 230),
+	Color3.fromRGB(255, 190, 160),
+	Color3.fromRGB(40, 30, 90),
+}
+local DUST_COLORS = {
+	ColorSequence.new(Color3.fromRGB(220, 240, 255), Color3.fromRGB(255, 250, 220)),
+	ColorSequence.new(Color3.fromRGB(255, 220, 140), Color3.fromRGB(255, 170, 90)),
+	ColorSequence.new(Color3.fromRGB(120, 255, 210), Color3.fromRGB(190, 140, 255)),
+	ColorSequence.new(Color3.fromRGB(255, 150, 210), Color3.fromRGB(150, 255, 200)),
+	ColorSequence.new(Color3.fromRGB(255, 230, 160), Color3.fromRGB(255, 180, 200)),
+	ColorSequence.new(Color3.fromRGB(200, 180, 255), Color3.fromRGB(255, 250, 200)),
+}
 
 local currentZone = 0
 local function applyZone(index: number)
@@ -153,21 +211,19 @@ local function applyZone(index: number)
 			Color = preset.AtmosphereColor,
 			Decay = preset.AtmosphereDecay,
 			Density = preset.Density,
+			Haze = preset.Haze,
 		}):Play()
 	end
 	if colorCorrection then
 		TweenService:Create(colorCorrection, info, { TintColor = preset.Tint, Saturation = preset.Saturation }):Play()
 	end
 	snow.Enabled = preset.Snow
-	dust.Color = if index == 3
-		then ColorSequence.new(Color3.fromRGB(120, 255, 210), Color3.fromRGB(190, 140, 255))
-		elseif index == 2 then ColorSequence.new(Color3.fromRGB(255, 220, 140), Color3.fromRGB(255, 170, 90))
-		else ColorSequence.new(Color3.fromRGB(220, 240, 255), Color3.fromRGB(255, 250, 220))
+	dust.Color = DUST_COLORS[index] or DUST_COLORS[1]
 	if terrainClouds then
 		TweenService:Create(terrainClouds, info, { Cover = CLOUD_COVER[index], Color = CLOUD_COLOR[index] }):Play()
 	end
 	if sunRays then
-		sunRays.Enabled = index == 1
+		sunRays.Enabled = index == 1 or index == 4 or index == 5
 	end
 end
 

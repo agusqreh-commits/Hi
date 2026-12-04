@@ -52,6 +52,14 @@ local function defaultState(): State
 		CurrentZone = 1,
 		Quests = { Day = 0, Active = {} },
 		FollowCam = true,
+		Spins = 1,
+		NextFreeSpin = 0,
+		DailyStreak = 0,
+		LastDailyDay = 0,
+		Boosts = {},
+		MilestonesClaimed = 0,
+		SessionStart = 0,
+		GiftsClaimed = {},
 	}
 end
 DataManager.DefaultState = defaultState
@@ -78,6 +86,22 @@ local function reconcile(saved: any): State
 		state.Equipped = "Snowball"
 	end
 	state.CurrentZone = 1
+	-- Pets that no longer exist are dropped so they can't fill slots.
+	for id in state.Pets do
+		if not Config.GetPet(id) then
+			state.Pets[id] = nil
+		end
+	end
+	local equipped = {}
+	for _, id in state.EquippedPets do
+		if Config.GetPet(id) then
+			table.insert(equipped, id)
+		end
+	end
+	state.EquippedPets = equipped
+	-- Playtime gifts count from this join.
+	state.SessionStart = Formulas.Now()
+	state.GiftsClaimed = {}
 	return state
 end
 

@@ -65,10 +65,30 @@ local function zoneIcon(model, index)
 		local gear = ModelFactory.Gear(0.9, 0.35, Color3.fromRGB(170, 110, 60))
 		gear:PivotTo(CFrame.Angles(0, math.rad(90), 0))
 		gear.Parent = model
-	else
+	elseif index == 3 then
 		makePart(model, Vector3.new(1.6, 2.2, 1.6), CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(170, 220, 255), Enum.Material.Ice)
 		makePart(model, Vector3.new(2.4, 0.2, 0.6), CFrame.new(0, 1.3, -0.4), Color3.fromRGB(80, 255, 160), Enum.Material.Neon)
 		makePart(model, Vector3.new(2.4, 0.2, 0.6), CFrame.new(0, 1.0, 0.4), Color3.fromRGB(170, 100, 255), Enum.Material.Neon)
+	elseif index == 4 then
+		-- Candy cane with a lollipop.
+		for i = 0, 5 do
+			makePart(model, Vector3.new(0.5, 0.42, 0.5), CFrame.new(-0.5, -1.1 + i * 0.42, 0), if i % 2 == 0 then Color3.fromRGB(230, 40, 60) else Color3.fromRGB(255, 255, 255))
+		end
+		makePart(model, Vector3.new(0.5, 0.5, 1.1), CFrame.new(-0.5, 1.25, -0.3), Color3.fromRGB(230, 40, 60))
+		makePart(model, Vector3.new(0.25, 1.4, 1.4), CFrame.new(0.6, 0.4, 0) * CFrame.Angles(0, math.rad(90), math.rad(90)), Color3.fromRGB(255, 120, 200), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		makePart(model, Vector3.new(0.18, 1.2, 0.18), CFrame.new(0.6, -0.6, 0), Color3.fromRGB(255, 255, 255))
+	elseif index == 5 then
+		-- Floating island with a cloud.
+		makePart(model, Vector3.new(2.2, 0.5, 2.2), CFrame.new(0, -0.3, 0), Color3.fromRGB(110, 200, 90))
+		makePart(model, Vector3.new(1.4, 1.0, 1.4), CFrame.new(0, -0.95, 0) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(150, 110, 80))
+		for i, x in { -0.7, 0, 0.7 } do
+			makePart(model, Vector3.one * (if i == 2 then 1.1 else 0.8), CFrame.new(x, 1.0, 0.2), Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		end
+	else
+		-- Ringed planet and a star.
+		makePart(model, Vector3.one * 1.8, CFrame.new(0, 0, 0), Color3.fromRGB(150, 100, 255), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		makePart(model, Vector3.new(0.12, 3, 3), CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.rad(70)) * CFrame.Angles(math.rad(20), 0, 0), Color3.fromRGB(255, 220, 120), Enum.Material.Neon, Enum.PartType.Cylinder)
+		makePart(model, Vector3.one * 0.5, CFrame.new(1.3, 1.0, 0), Color3.fromRGB(255, 250, 200), Enum.Material.Neon, Enum.PartType.Ball)
 	end
 end
 
@@ -89,18 +109,18 @@ local function build3DIcon(viewport, iconType)
 	viewport:ClearAllChildren()
 	local model = Instance.new("Model")
 
-	local prefix, suffix = string.match(iconType, "^(%a+):(%w+)$")
+	local prefix, suffix = string.match(iconType, "^(%w+):(%w+)$")
 	if prefix == "Throwable" then
 		addModel(model, ModelFactory.Throwable(suffix))
 	elseif prefix == "Pet" then
 		addModel(model, ModelFactory.Pet(suffix))
 	elseif prefix == "Zone" then
 		zoneIcon(model, tonumber(suffix))
-	elseif iconType == "Egg" then
-		addModel(model, ModelFactory.Egg())
-	elseif iconType == "Egg3" then
+	elseif prefix == "Egg" then
+		addModel(model, ModelFactory.Egg(Config.GetEgg(suffix) or Config.Eggs[1]))
+	elseif prefix == "Egg3" then
 		for i, x in { -2.2, 0, 2.2 } do
-			local egg = ModelFactory.Egg()
+			local egg = ModelFactory.Egg(Config.GetEgg(suffix) or Config.Eggs[1])
 			egg:PivotTo(CFrame.new(x, if i == 2 then 0.6 else 0, if i == 2 then -0.5 else 0))
 			egg.Parent = model
 		end
@@ -167,7 +187,7 @@ local function build3DIcon(viewport, iconType)
 	camera.FieldOfView = 35
 	local dist = (maxDim / 2) / math.tan(math.rad(camera.FieldOfView / 2)) * 1.45
 	-- The kit's icons face +Z; ModelFactory models face -Z, so view them from the front.
-	local front = prefix == "Throwable" or prefix == "Pet" or iconType == "Egg" or iconType == "Egg3"
+	local front = prefix == "Throwable" or prefix == "Pet" or prefix == "Egg" or prefix == "Egg3"
 	local dir = if front then Vector3.new(0.65, 0.45, -0.95).Unit else Vector3.new(0.65, 0.45, 0.95).Unit
 	camera.CFrame = CFrame.lookAt(cf.Position + dir * dist, cf.Position)
 	camera.Parent = viewport
@@ -261,7 +281,8 @@ local function coins(n)
 	return Formulas.FormatNumber(n) .. " COINS"
 end
 
--- Returns button text, description override, and button style.
+-- Returns button text, description override, button style, and optional title
+-- and icon overrides.
 local function describe(item, state)
 	local action = item.Action
 	if not state then
@@ -287,8 +308,22 @@ local function describe(item, state)
 		end
 		return coins(t.Cost), item.Desc .. "  (x" .. t.CoinMult .. " coins)", if state.Coins >= t.Cost then BUY_READY else BUY_LOCKED
 	elseif action.Kind == "Egg" then
-		local cost = if action.Id == 3 then Config.Egg.TripleCost else Config.Egg.Cost
-		return coins(cost), item.Desc, if state.Coins >= cost then BUY_READY else BUY_LOCKED
+		-- Always the egg of the zone the player is standing in.
+		local egg = Config.ZoneEgg(state.CurrentZone)
+		local cost = if action.Id == 3 then egg.TripleCost else egg.Cost
+		local best = nil
+		for _, pet in Config.Pets do
+			if pet.Egg == egg.Id and (not best or Config.RarityRank(pet.Rarity) > Config.RarityRank(best.Rarity)) then
+				best = pet
+			end
+		end
+		local desc = if best then string.format("%s %s %g%%", item.Desc, best.Name, Formulas.PetChance(best.Id)) else item.Desc
+		if Formulas.BoostTimeLeft(state, "Luck") > 0 then
+			desc = "LUCKY! " .. desc
+		end
+		local title = if action.Id == 3 then "3x " .. egg.Name else egg.Name
+		local icon = (if action.Id == 3 then "Egg3:" else "Egg:") .. egg.Id
+		return coins(cost), desc, if state.Coins >= cost then BUY_READY else BUY_LOCKED, title, icon
 	elseif action.Kind == "EquipBest" then
 		local power = Formulas.PetBonuses(state)
 		return "EQUIP", #state.EquippedPets .. "/" .. state.PetSlots .. " pets  +" .. math.floor(power * 100) .. "% power", BUY_READY
@@ -340,8 +375,10 @@ local function renderCategory()
 		if card then
 			if item then
 				card.Visible = true
-				if card:GetAttribute("IconType") ~= item.IconType then
-					card:SetAttribute("IconType", item.IconType)
+				local text, desc, style, titleOverride, iconOverride = describe(item, state)
+				local iconType = iconOverride or item.IconType
+				if card:GetAttribute("IconType") ~= iconType then
+					card:SetAttribute("IconType", iconType)
 					if item.ImageId and item.ImageId ~= "" then
 						card.ImageIcon.Image = item.ImageId
 						card.ImageIcon.Visible = true
@@ -349,11 +386,10 @@ local function renderCategory()
 					else
 						card.ImageIcon.Visible = false
 						card.Viewport.Visible = true
-						build3DIcon(card.Viewport, item.IconType or "Coin")
+						build3DIcon(card.Viewport, iconType or "Coin")
 					end
 				end
-				local text, desc, style = describe(item, state)
-				card.ItemTitle.Text = item.Name
+				card.ItemTitle.Text = titleOverride or item.Name
 				card.Description.Text = desc
 				card.BuyButton.Text = text
 				card.BuyButton.Gradient.Color = style
@@ -431,7 +467,9 @@ local function invoke(action)
 	elseif action.Kind == "Throwable" then
 		return Remotes.Function("BuyThrowable"):InvokeServer(action.Id)
 	elseif action.Kind == "Egg" then
-		return Remotes.Function("HatchEgg"):InvokeServer(action.Id)
+		local state = ClientState.State
+		local egg = Config.ZoneEgg(if state then state.CurrentZone else 1)
+		return Remotes.Function("HatchEgg"):InvokeServer(egg.Id, action.Id)
 	elseif action.Kind == "EquipBest" then
 		return Remotes.Function("EquipBestPets"):InvokeServer()
 	elseif action.Kind == "PetSlot" then

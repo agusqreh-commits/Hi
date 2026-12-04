@@ -22,7 +22,13 @@ function QuestService.Ensure(state: State, userId: number): boolean
 	if state.Quests.Day == day and #state.Quests.Active == Config.QuestsPerDay then
 		return false
 	end
-	local pool = table.clone(Config.Quests)
+	local pool = {}
+	for _, quest in Config.Quests do
+		local zone = quest.Zone and Config.Zones[quest.Zone]
+		if not zone or state.Zones[zone.Id] then
+			table.insert(pool, quest)
+		end
+	end
 	local rng = Random.new(day * 7919 + userId)
 	local active = {}
 	for _ = 1, math.min(Config.QuestsPerDay, #pool) do

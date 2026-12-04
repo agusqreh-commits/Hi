@@ -60,12 +60,27 @@ local function rebuild(player: Player)
 				e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 				e.Color = ColorSequence.new(Config.RarityColors[def.Rarity] or Color3.new(1, 1, 1))
 				e.LightEmission = 1
-				e.Size = NumberSequence.new(if def.Rarity == "Legendary" then 0.7 else 0.4, 0)
+				local rank = Config.RarityRank(def.Rarity)
+				e.Size = NumberSequence.new(0.3 + rank * 0.08, 0)
 				e.Lifetime = NumberRange.new(0.5, 0.9)
-				e.Rate = if def.Rarity == "Legendary" then 30 elseif def.Rarity == "Rare" then 16 else 6
+				e.Rate = ({ 4, 6, 14, 20, 30, 45 })[rank] or 6
 				e.Speed = NumberRange.new(0.5, 1.5)
 				e.SpreadAngle = Vector2.new(180, 180)
 				e.Parent = body
+				-- Mythic pets shimmer through the rainbow and glow.
+				if def.Rarity == "Mythic" then
+					e.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 90, 90)),
+						ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 230, 90)),
+						ColorSequenceKeypoint.new(0.66, Color3.fromRGB(90, 220, 255)),
+						ColorSequenceKeypoint.new(1, Color3.fromRGB(230, 120, 255)),
+					})
+					local glow = Instance.new("PointLight")
+					glow.Color = Config.RarityColors.Mythic
+					glow.Range = 10
+					glow.Brightness = 2
+					glow.Parent = body
+				end
 			end
 			pet.Parent = folder
 			table.insert(entry.Pets, pet)

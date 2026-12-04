@@ -15,6 +15,7 @@ print("pads", #world.Pads, "rings", #world.Rings, "sensors", #world.Sensors)
 local function r(x) return math.floor(x * 100 + 0.5) / 100 end
 local regions = {
   village = Vector3.new(0, 12, -8), villagewide = Vector3.new(0, 0, 400), workshopwide = Vector3.new(4000, 0, 500), glacierwide = Vector3.new(8000, 0, 500), workshop = Vector3.new(4000, 0, -5), glacier = Vector3.new(8000, 120, -40),
+  candywide = Vector3.new(12000, 0, 500), candy = Vector3.new(12000, 14, -8), skywide = Vector3.new(16000, 0, 500), sky = Vector3.new(16000, 41, -8), galaxywide = Vector3.new(20000, 0, 500), galaxy = Vector3.new(20000, 20, -8),
 }
 local total = 0
 for name, center in regions do

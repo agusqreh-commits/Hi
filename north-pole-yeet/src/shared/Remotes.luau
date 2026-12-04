@@ -10,6 +10,8 @@ local EVENTS = {
 	"BossUpdate", -- server -> all: (health, maxHealth, alive)
 	"Notify", -- server -> client: (text, color?)
 	"CheerBurst", -- server -> all: (endsAt)
+	"Announce", -- server -> all: (text, color) big banner, e.g. a Mythic hatch
+	"Milestone", -- server -> client: (distance, coins) a distance milestone was reached
 }
 
 local FUNCTIONS = {
@@ -22,6 +24,9 @@ local FUNCTIONS = {
 	"Rebirth",
 	"ClaimQuest",
 	"SetFollowCam",
+	"ClaimDaily", -- () -> (ok, message, RewardResult?)
+	"ClaimGift", -- (index) -> (ok, message, RewardResult?)
+	"SpinWheel", -- () -> (ok, message, { Prize: number, Reward: RewardResult }?)
 }
 
 local folder: Folder

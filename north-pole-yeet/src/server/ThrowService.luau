@@ -166,7 +166,8 @@ local function addTrail(root: BasePart, color: Color3, perfect: boolean)
 	trail.Parent = root
 end
 
-local function spawnProjectile(throwable: Config.Throwable, origin: Vector3, velocity: Vector3, perfect: boolean): Model
+-- `gravityScale` is the throwable's gravity times the zone's (see Formulas.GravityScale).
+local function spawnProjectile(throwable: Config.Throwable, origin: Vector3, velocity: Vector3, perfect: boolean, gravityScale: number): Model
 	local model = ModelFactory.Throwable(throwable.Id)
 	ModelFactory.MakePhysical(model)
 	local root = model.PrimaryPart :: BasePart
@@ -180,14 +181,14 @@ local function spawnProjectile(throwable: Config.Throwable, origin: Vector3, vel
 	model:PivotTo(CFrame.lookAt(origin, origin + velocity))
 	addTrail(root, throwable.TrailColor, perfect)
 
-	if throwable.GravityScale < 1 then
+	if gravityScale < 1 then
 		local attachment = Instance.new("Attachment")
 		attachment.Parent = root
 		local force = Instance.new("VectorForce")
 		force.Attachment0 = attachment
 		force.RelativeTo = Enum.ActuatorRelativeTo.World
 		force.ApplyAtCenterOfMass = true
-		force.Force = Vector3.new(0, root:GetMass() * workspace.Gravity * (1 - throwable.GravityScale), 0)
+		force.Force = Vector3.new(0, root:GetMass() * workspace.Gravity * (1 - gravityScale), 0)
 		force.Parent = root
 	end
 
@@ -203,6 +204,10 @@ local function spawnProjectile(throwable: Config.Throwable, origin: Vector3, vel
 end
 
 ThrowService.SpawnProjectile = spawnProjectile
+
+-- Fires (player, distance) after every scored throw.
+local landed = Instance.new("BindableEvent")
+ThrowService.Landed = landed.Event
 
 -- Touched also fires for parts whose collision groups don't collide (other
 -- projectiles, players), so only count hits the projectile would bounce off.
@@ -294,6 +299,7 @@ local function finish(throw: Throw)
 		Position = throw.Root.Position,
 	})
 
+	landed:Fire(player, distance)
 	QuestService.Progress(player, "Throws", 1)
 	QuestService.Progress(player, "MaxDistance", distance)
 	if throw.Perfect then
@@ -358,6 +364,14 @@ local function onTarget(throw: Throw, sensorPart: BasePart)
 		QuestService.Progress(player, "Snowman", 1)
 	elseif kind == "Iceberg" then
 		throw.Combo = math.min(Config.MaxCombo, throw.Combo + 1)
+	elseif kind == "Gumdrop" or kind == "Island" or kind == "Star" or kind == "Balloon" then
+		throw.Combo = math.min(Config.MaxCombo, throw.Combo + 1)
+		if kind == "Gumdrop" or kind == "Island" then
+			QuestService.Progress(player, kind, 1)
+		end
+	elseif kind == "Planet" then
+		throw.Combo = math.min(Config.MaxCombo, throw.Combo + 2)
+		QuestService.Progress(player, "Planet", 1)
 	end
 	bonus = math.floor(bonus * zoneMult)
 	throw.Bonus += bonus
@@ -447,7 +461,7 @@ local function step(dt: number)
 			throw.StillTime = 0
 		end
 		local zoneOrigin = Config.Zones[throw.Zone].Origin
-		if settled or throw.StillTime > 0.35 or age > Config.ProjectileLifetime or pos.Y < zoneOrigin.Y - 150 then
+		if settled or throw.StillTime > 0.35 or age > Config.ProjectileLifetime or pos.Y < zoneOrigin.Y + Config.Zones[throw.Zone].GroundY - 150 then
 			finish(throw)
 		end
 		throw.Prev = pos
@@ -489,10 +503,10 @@ local function onRequestThrow(player: Player, charge: any, look: any)
 	charge = math.clamp(charge, 0, 1)
 	local perfect = Formulas.IsPerfect(state, charge)
 	local speed = Formulas.LaunchSpeed(state, throwable.Id, charge, perfect)
-	local gravity = workspace.Gravity * throwable.GravityScale
-	local direction = Formulas.CapApex(Formulas.LaunchDirection(pad.Forward, (look :: Vector3).Unit), speed, gravity, zone.MaxApex)
+	local gravityScale = Formulas.GravityScale(throwable, pad.Zone)
+	local direction = Formulas.CapApex(Formulas.LaunchDirection(pad.Forward, (look :: Vector3).Unit), speed, workspace.Gravity * gravityScale, zone.MaxApex)
 	local origin = hrp.Position + Vector3.new(0, 2.5, 0) + Vector3.new(direction.X, 0, direction.Z).Unit * 4
-	local model = spawnProjectile(throwable, origin, direction * speed, perfect)
+	local model = spawnProjectile(throwable, origin, direction * speed, perfect, gravityScale)
 
 	local throw: Throw = {
 		Player = player,

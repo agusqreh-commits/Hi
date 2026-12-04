@@ -41,6 +41,16 @@ local STOPS: { Stop } = {
 	{ Label = "Glacier — canyon, icebergs and aurora", From = Vector3.new(8000, 150, -50), Look = Vector3.new(8000, 60, 400) },
 	{ Label = "Glacier — iceberg landing", From = Vector3.new(7990, 110, 300), Look = Vector3.new(8050, 75, 340), Action = "splash" },
 	{ Label = "Glacier — Yeti fortress", From = Vector3.new(8000, 75, 1040), Look = Vector3.new(8000, 45, 1180), Action = "hit" },
+	{ Label = "Candy Forest — cake deck", From = Vector3.new(12030, 40, 40), Look = Vector3.new(12000, 14, -12), Action = "charge" },
+	{ Label = "Candy Forest — runway, gumdrops and candy canes", From = Vector3.new(12000, 45, -30), Look = Vector3.new(12000, 20, 350) },
+	{ Label = "Candy Forest — gumdrop bounce", From = Vector3.new(12030, 35, 110), Look = Vector3.new(12000, 10, 150), Action = "hit" },
+	{ Label = "Candy Forest — giant lollipop bullseye", From = Vector3.new(12000, 60, 1300), Look = Vector3.new(12000, 40, 1450) },
+	{ Label = "Sky Islands — launch island", From = Vector3.new(16030, 70, 40), Look = Vector3.new(16000, 40, -12), Action = "charge" },
+	{ Label = "Sky Islands — floating islands and balloons", From = Vector3.new(16000, 75, -30), Look = Vector3.new(16000, 30, 450) },
+	{ Label = "Sky Islands — island landing", From = Vector3.new(16040, 70, 120), Look = Vector3.new(16000, 30, 170), Action = "splash" },
+	{ Label = "Galaxy — launch gantry", From = Vector3.new(20030, 50, 40), Look = Vector3.new(20000, 20, -12), Action = "charge" },
+	{ Label = "Galaxy — planets and stars", From = Vector3.new(20000, 60, -30), Look = Vector3.new(20000, 60, 500) },
+	{ Label = "Galaxy — planet smash", From = Vector3.new(20030, 100, 230), Look = Vector3.new(19976, 90, 320), Action = "hit" },
 }
 
 -- UI ---------------------------------------------------------------------------

@@ -1,6 +1,8 @@
 --!strict
--- Builds all three zones procedurally at server start and returns a registry of
+-- Builds every zone procedurally at server start and returns a registry of
 -- launch pads, rings, target sensors and moving presents for ThrowService.
+-- Zones 1-3 are built here; zones 4-6 live in ExpansionZones and use the same
+-- helpers through `Kit`.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,24 +10,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local ModelFactory = require(Shared.ModelFactory)
+local ExpansionZones = require(script.Parent.ExpansionZones)
 
 local C = ModelFactory.Colors
 local part = ModelFactory.Part
 
-export type Pad = { Zone: number, Part: BasePart, Forward: Vector3, Spawn: CFrame }
-export type Ring = { Zone: number, Center: BasePart, Radius: number, Mult: number }
-export type Belt = { Start: Vector3, Direction: Vector3, Length: number, Speed: number, Phases: { number } }
-export type Snowman = { Model: Model, Home: CFrame, Down: boolean }
-export type World = {
-	Root: Folder,
-	Pads: { Pad },
-	Rings: { Ring },
-	Sensors: { BasePart },
-	Belts: { Belt },
-	Snowmen: { [Model]: Snowman },
-	Yeti: Model?,
-	YetiSensor: BasePart?,
-}
+local WorldTypes = require(script.Parent.WorldTypes)
+export type Pad = WorldTypes.Pad
+export type Ring = WorldTypes.Ring
+export type Belt = WorldTypes.Belt
+export type Snowman = WorldTypes.Snowman
+export type World = WorldTypes.World
+export type Kit = WorldTypes.Kit
 
 local WorldBuilder = {}
 
@@ -103,7 +99,7 @@ end
 -- Launch-area layout in the origin's frame (origins are rotated 180°, so local +X is
 -- world -X and local +Z points back toward the spawn). `spread` widens the layout
 -- where the floor allows it (the workshop dais is larger than the village deck).
-local function addNPCs(parent: Instance, origin: CFrame, spread: number)
+local function addNPCs(parent: Instance, origin: CFrame, spread: number, zoneIndex: number)
 	local s = spread
 	local santa = place(ModelFactory.SantaCoach(), origin * CFrame.new(18 * s, 0, -6) * CFrame.Angles(0, math.rad(60), 0), parent)
 	addPrompt(santa.PrimaryPart :: BasePart, "Daily Quests", "Santa Coach", "QuestPrompt")
@@ -134,27 +130,37 @@ local function addNPCs(parent: Instance, origin: CFrame, spread: number)
 		Material = Enum.Material.Neon,
 		CanCollide = false,
 	})
-	local egg = place(ModelFactory.Egg(), eggCf * CFrame.new(0, 4, 0), parent)
+	local eggDef = Config.ZoneEgg(zoneIndex)
+	local egg = place(ModelFactory.Egg(eggDef), eggCf * CFrame.new(0, 4, 0), parent)
 	egg:ScaleTo(1.4)
 	CollectionService:AddTag(egg, "SpinGear")
 	egg:SetAttribute("SpinAxis", "Y")
 	egg:SetAttribute("SpinSpeed", 0.8)
-	addPrompt(pedestal, "Hatch (" .. Config.Egg.Cost .. " Coins)", Config.Egg.Name, "EggPrompt")
+	local prompt = addPrompt(pedestal, "Hatch (" .. eggDef.Cost .. " Coins)", eggDef.Name, "EggPrompt")
+	prompt:SetAttribute("Egg", eggDef.Id)
 end
 
--- Portals stand in the back corners facing inward, off the spawn camera's line of sight.
+-- Two portals stand in the back corners facing inward, off the spawn camera's line
+-- of sight: one to the previous zone and one to the next (wrapping around). The
+-- Zones tab of the shop reaches every zone.
+local PORTAL_COLORS = {
+	C.Green,
+	C.Gold,
+	Color3.fromRGB(150, 110, 255),
+	Color3.fromRGB(255, 120, 200),
+	Color3.fromRGB(120, 210, 255),
+	Color3.fromRGB(90, 60, 200),
+}
 local function addPortals(parent: Instance, origin: CFrame, current: number, spread: number)
-	local slot = 0
-	for _, zone in Config.Zones do
-		if zone.Index ~= current then
-			local color = if zone.Index == 1 then C.Green elseif zone.Index == 2 then C.Gold else Color3.fromRGB(150, 110, 255)
-			local side = if slot == 0 then -1 else 1
-			local cf = origin * CFrame.new(side * 17 * spread, 0, 5) * CFrame.Angles(0, math.rad(-side * 90), 0)
-			local portal = place(ModelFactory.Portal(zone.Short, color), cf, parent)
-			local prompt = addPrompt(portal.PrimaryPart :: BasePart, "Travel", zone.Name, "PortalPrompt", 12)
-			prompt:SetAttribute("TargetZone", zone.Index)
-			slot += 1
-		end
+	local count = #Config.Zones
+	local targets = { ((current - 2) % count) + 1, (current % count) + 1 }
+	for slot, index in targets do
+		local zone = Config.Zones[index]
+		local side = if slot == 1 then -1 else 1
+		local cf = origin * CFrame.new(side * 17 * spread, 0, 5) * CFrame.Angles(0, math.rad(-side * 90), 0)
+		local portal = place(ModelFactory.Portal(zone.Short, PORTAL_COLORS[index] or C.Gold), cf, parent)
+		local prompt = addPrompt(portal.PrimaryPart :: BasePart, "Travel", zone.Name, "PortalPrompt", 12)
+		prompt:SetAttribute("TargetZone", zone.Index)
 	end
 end
 
@@ -247,7 +253,7 @@ local function buildVillage(world: World, root: Folder, rng: Random)
 	folder.Name = zone.Id
 	folder.Parent = root
 
-	snowGround(folder, o, 0, 2000, -300, 4000)
+	snowGround(folder, o, 0, 2000, -300, 6500)
 
 	-- Raised wooden launch deck with candy cane railings and stairs.
 	local deckY = 12
@@ -269,7 +275,7 @@ local function buildVillage(world: World, root: Folder, rng: Random)
 	local padCf = CFrame.new(o + Vector3.new(0, deckY, -4)) * CFrame.Angles(0, math.rad(180), 0)
 	addPad(world, folder, 1, padCf)
 	local deckOrigin = CFrame.new(o + Vector3.new(0, deckY, -16)) * CFrame.Angles(0, math.rad(180), 0)
-	addNPCs(folder, deckOrigin, 1)
+	addNPCs(folder, deckOrigin, 1, 1)
 	addPortals(folder, deckOrigin, 1, 1)
 
 	local spawn = Instance.new("SpawnLocation")
@@ -567,7 +573,7 @@ local function buildWorkshop(world: World, root: Folder, rng: Random)
 	local padCf = CFrame.new(o + Vector3.new(0, 6, 0)) * CFrame.Angles(0, math.rad(180), 0)
 	addPad(world, folder, 2, padCf)
 	local floorOrigin = CFrame.new(o + Vector3.new(0, 0, -18)) * CFrame.Angles(0, math.rad(180), 0)
-	addNPCs(folder, floorOrigin, 1.3)
+	addNPCs(folder, floorOrigin, 1.3, 2)
 	addPortals(folder, floorOrigin, 2, 1.3)
 
 	-- Conveyor belts carrying presents across the hall.
@@ -684,7 +690,7 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 
 	local ice = Color3.fromRGB(170, 215, 245)
 	local deepIce = Color3.fromRGB(90, 150, 210)
-	snowGround(folder, o, -30, 2000, -400, 4400, ice, Enum.Material.Glacier)
+	snowGround(folder, o, -30, 2000, -400, 6900, ice, Enum.Material.Glacier)
 
 	-- Icy mountain with the launch ramp on top.
 	local peakY = 120
@@ -702,7 +708,7 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 	local padCf = CFrame.new(o + Vector3.new(0, peakY, -24)) * CFrame.Angles(0, math.rad(180), 0)
 	addPad(world, folder, 3, padCf)
 	local peakOrigin = CFrame.new(o + Vector3.new(0, peakY, -60)) * CFrame.Angles(0, math.rad(180), 0)
-	addNPCs(folder, peakOrigin, 1.25)
+	addNPCs(folder, peakOrigin, 1.25, 3)
 	addPortals(folder, peakOrigin, 3, 1.25)
 
 	-- Canyon walls: stacked, rounded ice cliffs with snow caps and icicles.
@@ -899,6 +905,25 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 	end
 end
 
+-- Shared building helpers for ExpansionZones.
+local kit: Kit = {
+	Place = place,
+	Sensor = sensor,
+	SensorBox = makeSensorBox,
+	AddRing = addRing,
+	AddPad = addPad,
+	Ground = snowGround,
+	AddPrompt = addPrompt,
+	AddNPCs = addNPCs,
+	AddPortals = addPortals,
+	ScatterTrees = scatterTrees,
+	ScatterGifts = scatterGifts,
+	Ellipsoid = ellipsoid,
+	AddScenery = addScenery,
+	CrystalCluster = crystalCluster,
+}
+WorldBuilder.Kit = kit
+
 function WorldBuilder.Build(): World
 	local existing = workspace:FindFirstChild("World")
 	if existing then
@@ -922,6 +947,7 @@ function WorldBuilder.Build(): World
 	buildVillage(world, root, rng)
 	buildWorkshop(world, root, rng)
 	buildGlacier(world, root, rng)
+	ExpansionZones.Build(world, root, rng, WorldBuilder.Kit)
 
 	-- Every decorative part is anchored; projectiles should not snag on lights.
 	for _, d in root:GetDescendants() do

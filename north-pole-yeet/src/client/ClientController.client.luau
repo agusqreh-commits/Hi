@@ -71,10 +71,12 @@ local function updatePreview(state: Formulas.State, pad: BasePart, charge: numbe
 	local throwable = Config.GetThrowable(state.Equipped) or Config.Throwables[1]
 	local perfect = Formulas.IsPerfect(state, charge)
 	local speed = Formulas.LaunchSpeed(state, throwable.Id, charge, perfect)
-	local dir = Formulas.LaunchDirection(padForward(pad), camera.CFrame.LookVector)
+	local zoneIndex = (pad:GetAttribute("Zone") :: number?) or 1
+	local g = workspace.Gravity * Formulas.GravityScale(throwable, zoneIndex)
+	local zone = Config.Zones[zoneIndex]
+	local dir = Formulas.CapApex(Formulas.LaunchDirection(padForward(pad), camera.CFrame.LookVector), speed, g, zone and zone.MaxApex)
 	local origin = hrp.Position + Vector3.new(0, 2.5, 0) + Vector3.new(dir.X, 0, dir.Z).Unit * 4
 	local velocity = dir * speed
-	local g = workspace.Gravity * throwable.GravityScale
 	local flight = math.max(0.5, 2 * velocity.Y / g)
 	local step = flight * 1.15 / DOTS
 	local color = if perfect then Color3.fromRGB(255, 220, 60) else Color3.fromRGB(255, 255, 255)
@@ -271,6 +273,11 @@ local HIT_TEXT = {
 	Chute = "SLEIGH CHUTE JACKPOT!",
 	Iceberg = "ICEBERG LANDING!",
 	Present = "PRESENT POP! +1 COMBO",
+	Gumdrop = "GUMDROP BOING! +1 COMBO",
+	Island = "SKY ISLAND LANDING! +1 COMBO",
+	Balloon = "BALLOON POP! +1 COMBO",
+	Star = "STAR CATCH! +1 COMBO",
+	Planet = "PLANET SMASH! +2 COMBO",
 	Yeti = "YETI HIT!",
 }
 

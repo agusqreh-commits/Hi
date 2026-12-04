@@ -71,10 +71,11 @@ return {
 		{
 			Id = "Pets",
 			Label = "PETS",
-			IconType = "Egg",
+			IconType = "Egg:Holiday",
 			Items = {
-				{ Name = "HOLIDAY EGG", Desc = "Hatch 1 festive pet", Price = "", GamePassId = 0, IconType = "Egg", ImageId = "", Action = { Kind = "Egg", Id = 1 } },
-				{ Name = "TRIPLE HATCH", Desc = "Hatch 3 pets at once", Price = "", GamePassId = 0, IconType = "Egg3", ImageId = "", Action = { Kind = "Egg", Id = 3 } },
+				-- Name and icon follow the egg of the zone the player is in.
+				{ Name = "ZONE EGG", Desc = "Best:", Price = "", GamePassId = 0, IconType = "Egg:Holiday", ImageId = "", Action = { Kind = "Egg", Id = 1 } },
+				{ Name = "TRIPLE HATCH", Desc = "3 pets! Best:", Price = "", GamePassId = 0, IconType = "Egg3:Holiday", ImageId = "", Action = { Kind = "Egg", Id = 3 } },
 				{ Name = "EQUIP BEST", Desc = "", Price = "EQUIP", GamePassId = 0, IconType = "Pet:IceDragon", ImageId = "", Action = { Kind = "EquipBest" } },
 				{ Name = "PET SLOT", Desc = "", Price = "", GamePassId = 0, IconType = "Backpack", ImageId = "", Action = { Kind = "PetSlot" } },
 			},

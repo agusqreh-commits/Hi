@@ -66,7 +66,14 @@ return function(SRC: string)
     ReplicatedStorage = { WaitForChild = function() return Shared end },
     CollectionService = { AddTag = function() end },
   }
+  local gameStub = { GetService = function(_, n) return stubs[n] end }
+  local EZ = load(SRC .. "/server/ExpansionZones.luau", {
+    game = gameStub, workspace = workspaceFolder,
+    script = { Parent = { WorldTypes = {} } },
+    require = function(x) return x end,
+  })
   local WB = load(SRC .. "/server/WorldBuilder.luau", {
+    script = { Parent = { ExpansionZones = EZ, WorldTypes = {} } },
     game = { GetService = function(_, n) return stubs[n] end },
     workspace = workspaceFolder,
     require = function(x) return x end,
