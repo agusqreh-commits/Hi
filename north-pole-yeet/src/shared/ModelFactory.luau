@@ -124,7 +124,8 @@ ModelFactory.StripedPost = stripedPost
 
 -- Ring of segments centred at `cf`, lying in cf's XY plane (axis = cf.LookVector).
 local function ring(parent: Instance, cf: CFrame, radius: number, thickness: number, segments: number, colorFn: (number) -> Color3, opts: PartOpts?)
-	local segLen = 2 * math.pi * radius / segments * 1.08
+	-- Size segments on the outer edge so neighbours overlap without gaps.
+	local segLen = 2 * math.pi * (radius + thickness / 2) / segments * 1.04
 	for i = 0, segments - 1 do
 		local a = (i / segments) * math.pi * 2
 		local pos = cf * CFrame.new(math.cos(a) * radius, math.sin(a) * radius, 0)
@@ -133,6 +134,34 @@ local function ring(parent: Instance, cf: CFrame, radius: number, thickness: num
 	end
 end
 ModelFactory.Ring = ring
+
+-- Smooth tube through `points`: cylinder segments with ball joints.
+local function tube(parent: Instance, points: { Vector3 }, d: number, colorFn: (number) -> Color3, opts: PartOpts?)
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local len = (b - a).Magnitude
+		if len > 1e-3 then
+			local o: PartOpts = table.clone(opts or {})
+			o.Shape = Enum.PartType.Cylinder
+			local cf = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0)
+			part(parent, Vector3.new(len, d, d), cf, colorFn(i), o)
+		end
+		if i > 1 then
+			ball(parent, d, a, colorFn(i), opts)
+		end
+	end
+end
+ModelFactory.Tube = tube
+
+-- Points along a circular arc in the XY plane.
+local function arc(center: Vector3, radius: number, from: number, to: number, steps: number): { Vector3 }
+	local pts = {}
+	for i = 0, steps do
+		local a = from + (to - from) * (i / steps)
+		table.insert(pts, center + Vector3.new(math.cos(a) * radius, math.sin(a) * radius, 0))
+	end
+	return pts
+end
 
 --------------------------------------------------------------------------------
 -- Throwables. The PrimaryPart ("Root") is the physical collider; decoration is
@@ -161,11 +190,20 @@ throwableBuilders.Snowball = function()
 	local m = newModel("Snowball")
 	local root = rootPart(m, Vector3.new(3, 3, 3), Enum.PartType.Ball, true, C.Snow)
 	root.Material = Enum.Material.Sand
-	root.Reflectance = 0.05
 	local d = decor(m)
-	for i = 1, 6 do
+	local opts = { Material = Enum.Material.Sand, CanCollide = false }
+	-- Packed lumps break up the perfect sphere.
+	local lumps = {
+		Vector3.new(0.9, 0.7, -0.6), Vector3.new(-0.8, 0.9, -0.4), Vector3.new(0.2, -0.9, -0.9),
+		Vector3.new(-1.0, -0.4, 0.5), Vector3.new(0.6, 0.2, 1.0), Vector3.new(-0.1, 1.1, 0.6),
+	}
+	for i, dir in lumps do
+		ball(d, 0.9 + (i % 3) * 0.12, dir.Unit * 1.12, if i % 2 == 0 then C.Snow else C.White, opts)
+	end
+	for i = 1, 5 do
 		local a = i * 1.7
-		ball(d, 0.35, Vector3.new(math.cos(a) * 1.35, math.sin(a * 1.3) * 1.0, math.sin(a) * 1.0), C.Ice, { Material = NEON, CanCollide = false })
+		local dir = Vector3.new(math.cos(a), math.sin(a * 1.3) * 0.8, math.sin(a)).Unit
+		ball(d, 0.25, dir * 1.55, C.Ice, { Material = NEON, CanCollide = false })
 	end
 	return finish(m, root)
 end
@@ -175,10 +213,16 @@ throwableBuilders.Present = function()
 	local root = rootPart(m, Vector3.new(3, 3, 3), Enum.PartType.Block, true, C.Red)
 	local d = decor(m)
 	local opts = { CanCollide = false }
-	part(d, Vector3.new(3.06, 3.06, 0.55), CFrame.new(), C.Gold, opts)
-	part(d, Vector3.new(0.55, 3.06, 3.06), CFrame.new(), C.Gold, opts)
-	part(d, Vector3.new(1.1, 0.7, 0.4), CFrame.new(-0.55, 1.8, 0) * CFrame.Angles(0, 0, math.rad(25)), C.Gold, opts)
-	part(d, Vector3.new(1.1, 0.7, 0.4), CFrame.new(0.55, 1.8, 0) * CFrame.Angles(0, 0, math.rad(-25)), C.Gold, opts)
+	part(d, Vector3.new(3.2, 0.5, 3.2), CFrame.new(0, 1.3, 0), C.DarkRed, opts) -- lid
+	part(d, Vector3.new(3.24, 3.24, 0.55), CFrame.new(), C.Gold, opts)
+	part(d, Vector3.new(0.55, 3.24, 3.24), CFrame.new(), C.Gold, opts)
+	-- Bow: two looped tubes and two tails.
+	for _, side in { -1, 1 } do
+		tube(d, arc(Vector3.new(side * 0.6, 1.95, 0), 0.45, side > 0 and math.pi or 0, side > 0 and -0.3 or math.pi + 0.3, 6), 0.32, function()
+			return C.Gold
+		end, opts)
+		part(d, Vector3.new(0.35, 0.9, 0.12), CFrame.new(side * 0.35, 1.25, -1.66) * CFrame.Angles(0, 0, math.rad(side * 20)), C.Gold, opts)
+	end
 	ball(d, 0.6, Vector3.new(0, 1.75, 0), C.Gold, opts)
 	return finish(m, root)
 end
@@ -187,17 +231,17 @@ throwableBuilders.CandyCane = function()
 	local m = newModel("CandyCane")
 	local root = rootPart(m, Vector3.new(2.6, 6, 2.6), Enum.PartType.Block, false)
 	local d = decor(m)
-	local opts = { CanCollide = false }
-	stripedPost(d, CFrame.new(0, -3, 0), 4.2, 0.9, opts)
-	-- Hook: arc of slices bending over the top.
-	local radius = 0.9
-	local center = Vector3.new(radius, 1.2, 0)
-	for i = 0, 6 do
-		local a = math.pi - (i / 6) * math.pi
-		local pos = center + Vector3.new(math.cos(a) * radius, math.sin(a) * radius, 0)
-		local color = if i % 2 == 0 then C.White else C.Red
-		part(d, Vector3.new(0.85, 0.85, 0.85), CFrame.new(pos) * CFrame.Angles(0, 0, a), color, opts)
+	local pts = {}
+	for i = 0, 7 do
+		table.insert(pts, Vector3.new(-0.4, -2.6 + i * 0.55, 0))
 	end
+	for _, p in arc(Vector3.new(0.45, 1.25, 0), 0.85, math.pi, 0, 7) do
+		table.insert(pts, p)
+	end
+	table.insert(pts, Vector3.new(1.3, 0.75, 0))
+	tube(d, pts, 0.85, function(i)
+		return if i % 2 == 0 then C.Red else C.White
+	end, { CanCollide = false })
 	return finish(m, root)
 end
 
@@ -223,22 +267,42 @@ throwableBuilders.Gingerbread = function()
 	local root = rootPart(m, Vector3.new(3.4, 4.4, 1.2), Enum.PartType.Block, false)
 	local d = decor(m)
 	local opts = { CanCollide = false }
-	part(d, Vector3.new(1.8, 1.8, 0.9), CFrame.new(0, 0.1, 0), C.Ginger, opts)
-	vcyl(d, 0.9, 1.7, CFrame.new(0, 1.65, 0) * CFrame.Angles(math.rad(90), 0, 0), C.Ginger, opts)
-	part(d, Vector3.new(1.0, 0.7, 0.85), CFrame.new(-1.3, 0.5, 0) * CFrame.Angles(0, 0, math.rad(20)), C.Ginger, opts)
-	part(d, Vector3.new(1.0, 0.7, 0.85), CFrame.new(1.3, 0.5, 0) * CFrame.Angles(0, 0, math.rad(-20)), C.Ginger, opts)
-	part(d, Vector3.new(0.75, 1.3, 0.85), CFrame.new(-0.5, -1.4, 0), C.Ginger, opts)
-	part(d, Vector3.new(0.75, 1.3, 0.85), CFrame.new(0.5, -1.4, 0), C.Ginger, opts)
-	-- Icing, buttons and face on the front (-Z) side.
-	local front = -0.47
-	part(d, Vector3.new(0.2, 0.7, 0.05), CFrame.new(-1.6, 0.6, front) * CFrame.Angles(0, 0, math.rad(20)), C.White, opts)
-	part(d, Vector3.new(0.2, 0.7, 0.05), CFrame.new(1.6, 0.6, front) * CFrame.Angles(0, 0, math.rad(-20)), C.White, opts)
-	for i, color in { C.Red, C.Green, C.Gold } do
-		ball(d, 0.3, Vector3.new(0, 0.7 - i * 0.45, front), color, opts)
+	local ginger = Color3.fromRGB(190, 112, 52)
+	part(d, Vector3.new(1.9, 1.9, 0.9), CFrame.new(0, 0.1, 0), ginger, opts)
+	vcyl(d, 0.9, 1.8, CFrame.new(0, 1.7, 0) * CFrame.Angles(math.rad(90), 0, 0), ginger, opts)
+	-- Rounded limbs: tubes from the shoulders/hips.
+	local function limb(a: Vector3, b: Vector3)
+		tube(d, { a, b }, 0.85, function()
+			return ginger
+		end, opts)
+		ball(d, 0.85, b, ginger, opts)
 	end
-	ball(d, 0.25, Vector3.new(-0.35, 1.85, front), C.Black, opts)
-	ball(d, 0.25, Vector3.new(0.35, 1.85, front), C.Black, opts)
-	part(d, Vector3.new(0.7, 0.12, 0.05), CFrame.new(0, 1.4, front), C.White, opts)
+	limb(Vector3.new(-0.8, 0.7, 0), Vector3.new(-1.55, 0.35, 0))
+	limb(Vector3.new(0.8, 0.7, 0), Vector3.new(1.55, 0.35, 0))
+	limb(Vector3.new(-0.5, -0.6, 0), Vector3.new(-0.7, -1.75, 0))
+	limb(Vector3.new(0.5, -0.6, 0), Vector3.new(0.7, -1.75, 0))
+	-- White icing: cuffs, head scallop, smile; candy buttons.
+	local front = -0.47
+	for _, x in { -1.35, 1.35 } do
+		part(d, Vector3.new(0.12, 0.75, 0.9), CFrame.new(x, 0.42, 0) * CFrame.Angles(0, 0, math.rad(x > 0 and 28 or -28)), C.White, opts)
+	end
+	for _, x in { -0.65, 0.65 } do
+		part(d, Vector3.new(0.75, 0.12, 0.9), CFrame.new(x, -1.5, 0), C.White, opts)
+	end
+	for i = 0, 8 do
+		local a = math.pi * 0.15 + i / 8 * math.pi * 0.7
+		ball(d, 0.16, Vector3.new(math.cos(a) * 0.78, 1.7 + math.sin(a) * 0.78, front - 0.02), C.White, opts)
+	end
+	for i, color in { C.Red, C.Green, C.Gold } do
+		ball(d, 0.32, Vector3.new(0, 0.75 - i * 0.45, front), color, opts)
+	end
+	ball(d, 0.26, Vector3.new(-0.3, 1.85, front), C.Black, opts)
+	ball(d, 0.26, Vector3.new(0.3, 1.85, front), C.Black, opts)
+	ball(d, 0.22, Vector3.new(-0.55, 1.5, front), Color3.fromRGB(255, 130, 150), opts)
+	ball(d, 0.22, Vector3.new(0.55, 1.5, front), Color3.fromRGB(255, 130, 150), opts)
+	for _, p in arc(Vector3.new(0, 1.6, front - 0.02), 0.3, math.rad(205), math.rad(335), 4) do
+		ball(d, 0.11, p, C.White, opts)
+	end
 	return finish(m, root)
 end
 
@@ -246,18 +310,47 @@ throwableBuilders.Sleigh = function()
 	local m = newModel("Sleigh")
 	local root = rootPart(m, Vector3.new(3, 2.6, 5), Enum.PartType.Block, false)
 	local d = decor(m)
-	local gold = { Material = Enum.Material.Foil, CanCollide = false }
-	part(d, Vector3.new(2.6, 1.1, 4.0), CFrame.new(0, 0, 0), C.Gold, gold)
-	part(d, Vector3.new(2.6, 1.4, 0.35), CFrame.new(0, 0.9, 1.85), C.Gold, gold)
-	part(d, Vector3.new(2.2, 0.3, 2.6), CFrame.new(0, 0.6, 0.3), C.Red, { CanCollide = false })
-	part(d, Vector3.new(2.6, 0.9, 0.35), CFrame.new(0, 0.6, -1.9) * CFrame.Angles(math.rad(-20), 0, 0), C.Gold, gold)
-	for _, x in { -1.2, 1.2 } do
-		part(d, Vector3.new(0.2, 0.2, 4.8), CFrame.new(x, -1.15, 0), C.Gold, gold)
-		part(d, Vector3.new(0.2, 1.0, 0.2), CFrame.new(x, -0.7, 1.2), C.Gold, gold)
-		part(d, Vector3.new(0.2, 1.0, 0.2), CFrame.new(x, -0.7, -1.2), C.Gold, gold)
-		part(d, Vector3.new(0.2, 0.9, 0.2), CFrame.new(x, -0.75, -2.55) * CFrame.Angles(math.rad(-35), 0, 0), C.Gold, gold)
+	local gold = { Reflectance = 0.25, CanCollide = false }
+	local GOLD = Color3.fromRGB(255, 190, 45)
+	local DEEP = Color3.fromRGB(210, 140, 20)
+	local NC = { CanCollide = false }
+	part(d, Vector3.new(2.6, 0.9, 3.8), CFrame.new(0, -0.1, 0.1), GOLD, gold)
+	part(d, Vector3.new(2.7, 0.2, 3.9), CFrame.new(0, 0.38, 0.1), DEEP, gold)
+	part(d, Vector3.new(2.6, 1.6, 0.4), CFrame.new(0, 0.95, 1.85), GOLD, gold)
+	part(d, Vector3.new(2.7, 0.22, 0.5), CFrame.new(0, 1.78, 1.85), DEEP, gold)
+	-- Curled front.
+	for _, x in { -1.1, 1.1 } do
+		-- Arc in the YZ plane so the curl rolls forward over the nose.
+		local curl = {}
+		for _, p in arc(Vector3.zero, 0.55, math.rad(-90), math.rad(160), 6) do
+			table.insert(curl, Vector3.new(x, 0.55 + p.Y, -1.75 - p.X))
+		end
+		tube(d, curl, 0.32, function()
+			return GOLD
+		end, gold)
 	end
-	ball(d, 0.5, Vector3.new(0, 1.8, 1.85), C.Gold, { Material = NEON, CanCollide = false })
+	part(d, Vector3.new(2.0, 0.5, 0.25), CFrame.new(0, 0.6, -1.95), GOLD, gold)
+	-- Red velvet seat and a little gift pile.
+	part(d, Vector3.new(2.2, 0.35, 1.6), CFrame.new(0, 0.55, 0.9), C.Red, NC)
+	part(d, Vector3.new(2.2, 1.0, 0.3), CFrame.new(0, 1.0, 1.6), C.Red, NC)
+	part(d, Vector3.new(0.9, 0.9, 0.9), CFrame.new(-0.4, 0.9, -0.6) * CFrame.Angles(0, 0.4, 0), C.Green, NC)
+	part(d, Vector3.new(0.95, 0.2, 0.95), CFrame.new(-0.4, 0.9, -0.6) * CFrame.Angles(0, 0.4, 0), C.Red, NC)
+	part(d, Vector3.new(0.7, 0.7, 0.7), CFrame.new(0.5, 0.8, -0.4) * CFrame.Angles(0, -0.3, 0), Color3.fromRGB(60, 110, 230), NC)
+	-- Runners with an upturned curl.
+	for _, x in { -1.15, 1.15 } do
+		local pts = { Vector3.new(x, -1.15, 2.1), Vector3.new(x, -1.15, -1.6) }
+		for _, p in arc(Vector3.new(x, -0.65, -1.6), 0.5, math.rad(-90), math.rad(-200), 5) do
+			table.insert(pts, Vector3.new(x, p.Y, -1.6 + (p.X - x)))
+		end
+		tube(d, pts, 0.24, function()
+			return DEEP
+		end, gold)
+		for _, z in { -1.0, 0.4, 1.6 } do
+			part(d, Vector3.new(0.18, 0.75, 0.18), CFrame.new(x, -0.8, z), DEEP, gold)
+		end
+	end
+	ball(d, 0.45, Vector3.new(-1.2, 1.85, 1.85), C.Gold, { Material = NEON, CanCollide = false })
+	ball(d, 0.45, Vector3.new(1.2, 1.85, 1.85), C.Gold, { Material = NEON, CanCollide = false })
 	light(root, C.Gold, 16, 2)
 	return finish(m, root)
 end
@@ -329,56 +422,98 @@ local petBuilders: { [string]: () -> Model } = {}
 petBuilders.Reindeer = function()
 	local m = newModel("Reindeer")
 	local body = petBody(m, C.Brown)
-	petEyes(m, 0.6)
-	part(m, Vector3.new(1.0, 0.7, 0.2), CFrame.new(0, 0.0, -1.1), Color3.fromRGB(200, 150, 100), NC)
-	local nose = ball(m, 0.55, Vector3.new(0, 0.1, -1.28), Color3.fromRGB(255, 30, 30), { Material = NEON, CanCollide = false })
+	petEyes(m, 0.65)
+	part(m, Vector3.new(1.2, 0.8, 0.25), CFrame.new(0, 0.0, -1.1), Color3.fromRGB(205, 160, 110), NC)
+	local nose = ball(m, 0.6, Vector3.new(0, 0.15, -1.32), Color3.fromRGB(255, 30, 30), { Material = NEON, CanCollide = false })
 	light(nose, Color3.fromRGB(255, 40, 40), 8, 2)
+	part(m, Vector3.new(1.6, 0.9, 0.08), CFrame.new(0, -0.15, 1.12), Color3.fromRGB(205, 160, 110), NC)
 	for _, x in { -0.6, 0.6 } do
-		part(m, Vector3.new(0.2, 1.0, 0.2), CFrame.new(x, 1.8, 0), C.DarkBrown, NC)
-		part(m, Vector3.new(0.7, 0.18, 0.18), CFrame.new(x, 1.95, 0), C.DarkBrown, NC)
-		part(m, Vector3.new(0.5, 0.25, 0.15), CFrame.new(x * 1.9, 1.0, 0), C.Brown, NC)
+		local s = if x > 0 then 1 else -1
+		local antler = Color3.fromRGB(90, 52, 28)
+		tube(m, { Vector3.new(x, 1.25, 0), Vector3.new(x * 1.1, 1.9, 0), Vector3.new(x * 1.5, 2.4, 0.1) }, 0.22, function()
+			return antler
+		end, NC)
+		tube(m, { Vector3.new(x * 1.1, 1.9, 0), Vector3.new(x * 0.8, 2.35, 0) }, 0.18, function()
+			return antler
+		end, NC)
+		part(m, Vector3.new(0.55, 0.3, 0.18), CFrame.new(x * 1.95, 1.0, 0) * CFrame.Angles(0, 0, math.rad(s * -20)), C.Brown, NC)
+		part(m, Vector3.new(0.35, 0.2, 0.2), CFrame.new(x * 1.9, 1.0, -0.06) * CFrame.Angles(0, 0, math.rad(s * -20)), Color3.fromRGB(230, 170, 150), NC)
 	end
+	for _, x in { -0.65, 0.65 } do
+		for _, z in { -0.65, 0.65 } do
+			part(m, Vector3.new(0.52, 0.18, 0.52), CFrame.new(x, -1.13, z), C.DarkBrown, NC)
+		end
+	end
+	ball(m, 0.5, Vector3.new(0, 0.6, 1.2), C.White, NC)
 	return finish(m, body)
 end
 
 petBuilders.Puppy = function()
 	local m = newModel("Puppy")
 	local body = petBody(m, C.Ginger)
-	petEyes(m, 0.6)
-	ball(m, 0.4, Vector3.new(0, 0.15, -1.15), C.DarkBrown, NC)
-	for _, x in { -1.2, 1.2 } do
-		part(m, Vector3.new(0.3, 1.0, 0.8), CFrame.new(x, 0.9, -0.2) * CFrame.Angles(0, 0, math.rad(x > 0 and -15 or 15)), Color3.fromRGB(170, 100, 50), NC)
+	petEyes(m, 0.65)
+	part(m, Vector3.new(0.9, 0.6, 0.3), CFrame.new(0, 0.1, -1.15), Color3.fromRGB(215, 150, 90), NC)
+	ball(m, 0.42, Vector3.new(0, 0.3, -1.32), C.DarkBrown, NC)
+	part(m, Vector3.new(0.3, 0.08, 0.05), CFrame.new(0, -0.05, -1.31), C.DarkBrown, NC)
+	-- Floppy ears hanging down the sides.
+	for _, side in { -1, 1 } do
+		ellipsoid(m, Vector3.new(0.3, 1.0, 0.6), CFrame.new(side * 1.18, 0.55, -0.45) * CFrame.Angles(0, 0, math.rad(side * 10)), Color3.fromRGB(165, 95, 45), NC)
 	end
-	-- Icing zig-zag across the top and the front.
-	for i = 0, 4 do
-		local x = -0.8 + i * 0.4
-		part(m, Vector3.new(0.45, 0.08, 0.12), CFrame.new(x, 1.32, -0.6 + (i % 2) * 0.15) * CFrame.Angles(0, math.rad(i % 2 == 0 and 30 or -30), 0), C.White, NC)
+	-- White icing squiggles on top, front and sides.
+	local function squiggle(from: Vector3, step: Vector3, n: number, up: Vector3)
+		local pts = {}
+		for i = 0, n do
+			table.insert(pts, from + step * i + up * (if i % 2 == 0 then 1 else -1))
+		end
+		tube(m, pts, 0.13, function()
+			return C.White
+		end, NC)
 	end
+	squiggle(Vector3.new(-0.85, 1.32, -0.55), Vector3.new(0.34, 0, 0), 5, Vector3.new(0, 0, 0.12))
+	squiggle(Vector3.new(-0.85, 1.32, 0.45), Vector3.new(0.34, 0, 0), 5, Vector3.new(0, 0, 0.12))
+	squiggle(Vector3.new(-0.8, -0.55, -1.12), Vector3.new(0.32, 0, 0), 5, Vector3.new(0, 0.1, 0))
 	for i, color in { C.Red, C.Green, C.Gold } do
-		ball(m, 0.18, Vector3.new(-0.3 + (i - 1) * 0.3, -0.4, -1.12), color, NC)
+		ball(m, 0.2, Vector3.new(-0.3 + (i - 1) * 0.3, -0.25, -1.13), color, NC)
 	end
+	tube(m, { Vector3.new(0, 0.6, 1.1), Vector3.new(0, 1.0, 1.4), Vector3.new(0, 1.3, 1.35) }, 0.28, function()
+		return C.Ginger
+	end, NC)
 	return finish(m, body)
 end
 
 petBuilders.Penguin = function()
 	local m = newModel("Penguin")
 	local body = petBody(m, C.Black)
-	part(m, Vector3.new(1.6, 1.5, 0.1), CFrame.new(0, 0.2, -1.1), C.White, NC)
+	part(m, Vector3.new(1.6, 1.6, 0.1), CFrame.new(0, 0.15, -1.1), C.White, NC)
 	petEyes(m, 0.7)
-	part(m, Vector3.new(0.5, 0.25, 0.45), CFrame.new(0, 0.35, -1.3), C.Orange, NC)
+	part(m, Vector3.new(0.55, 0.28, 0.5), CFrame.new(0, 0.38, -1.32), C.Orange, NC)
 	for _, x in { -0.65, 0.65 } do
-		part(m, Vector3.new(0.55, 0.15, 0.8), CFrame.new(x, -1.15, -0.2), C.Orange, NC)
+		part(m, Vector3.new(0.6, 0.15, 0.85), CFrame.new(x, -1.15, -0.25), C.Orange, NC)
+		ball(m, 0.24, Vector3.new(x * 1.05, 0.4, -1.12), Color3.fromRGB(255, 150, 170), NC)
 	end
-	-- Santa hat built from tapering slices with a pom-pom.
-	vcyl(m, 0.35, 2.4, CFrame.new(0, 1.45, 0), C.White, NC)
-	for i = 0, 4 do
-		vcyl(m, 0.35, 2.0 - i * 0.38, CFrame.new(0.1 * i, 1.75 + i * 0.3, 0), C.Red, NC)
+	for _, side in { -1, 1 } do
+		part(m, Vector3.new(0.25, 1.2, 0.8), CFrame.new(side * 1.2, 0.1, 0) * CFrame.Angles(0, 0, math.rad(side * 15)), C.Black, NC)
 	end
-	ball(m, 0.55, Vector3.new(0.6, 3.25, 0), C.White, NC)
-	-- Scarf stripes.
+	-- Santa hat: tapering slices that flop to the side, with a fluffy rim and pom-pom.
+	vcyl(m, 0.45, 2.45, CFrame.new(0, 1.45, 0), C.White, { Material = Enum.Material.Sand, CanCollide = false })
+	local hatPts = { Vector3.new(0, 1.7, 0), Vector3.new(0.15, 2.3, 0), Vector3.new(0.55, 2.8, 0), Vector3.new(1.05, 2.95, 0) }
+	for i = 1, #hatPts - 1 do
+		local a, b = hatPts[i], hatPts[i + 1]
+		local d = 2.1 - i * 0.55
+		tube(m, { a, b }, d, function()
+			return C.Red
+		end, NC)
+		ball(m, d, b, C.Red, NC)
+	end
+	ball(m, 0.6, Vector3.new(1.3, 2.9, 0), C.White, { Material = Enum.Material.Sand, CanCollide = false })
+	-- Striped scarf with a hanging tail.
 	for i = 0, 5 do
 		local color = if i % 2 == 0 then C.Red else C.Green
-		part(m, Vector3.new(0.38, 0.35, 2.35), CFrame.new(-0.95 + i * 0.38, -0.15, 0), color, NC)
+		part(m, Vector3.new(0.38, 0.38, 2.36), CFrame.new(-0.95 + i * 0.38, -0.2, 0), color, NC)
+	end
+	for i = 0, 2 do
+		local color = if i % 2 == 0 then C.Green else C.Red
+		part(m, Vector3.new(0.45, 0.35, 0.12), CFrame.new(0.6, -0.55 - i * 0.35, -1.2), color, NC)
 	end
 	return finish(m, body)
 end
@@ -386,29 +521,33 @@ end
 petBuilders.IceDragon = function()
 	local m = newModel("IceDragon")
 	local body = petBody(m, C.Ice, Enum.Material.Glass, 0.15)
-	petEyes(m, 0.65, Color3.fromRGB(30, 80, 180))
-	part(m, Vector3.new(1.0, 0.6, 0.4), CFrame.new(0, 0.05, -1.2), Color3.fromRGB(170, 230, 255), NC)
-	for _, x in { -0.6, 0.6 } do
-		stripedPost(m, CFrame.new(x, 1.3, 0.1), 1.0, 0.35, NC)
+	petEyes(m, 0.7, Color3.fromRGB(30, 80, 180))
+	part(m, Vector3.new(1.1, 0.65, 0.45), CFrame.new(0, 0.05, -1.25), Color3.fromRGB(175, 232, 255), { Material = Enum.Material.Glass, CanCollide = false })
+	for _, x in { -0.25, 0.25 } do
+		ball(m, 0.14, Vector3.new(x, 0.2, -1.49), Color3.fromRGB(60, 120, 200), NC)
 	end
-	for i = 0, 2 do
-		part(m, Vector3.new(0.3, 0.5, 0.3), CFrame.new(0, 1.4 - i * 0.2, 0.6 + i * 0.45) * CFrame.Angles(math.rad(45), 0, 0), Color3.fromRGB(190, 240, 255), {
-			Material = Enum.Material.Ice,
-			CanCollide = false,
-		})
+	for _, x in { -0.55, 0.55 } do
+		tube(m, { Vector3.new(x, 1.25, 0), Vector3.new(x * 1.15, 1.75, 0.15), Vector3.new(x * 1.35, 2.15, 0.45) }, 0.32, function(i)
+			return if i % 2 == 0 then C.White else C.Red
+		end, NC)
 	end
+	local spike = { Material = Enum.Material.Ice, CanCollide = false }
+	for i = 0, 3 do
+		part(m, Vector3.new(0.12, 0.5 - i * 0.06, 0.5 - i * 0.06), CFrame.new(0, 1.35 - i * 0.25, 0.4 + i * 0.4) * CFrame.Angles(math.rad(45), 0, 0), Color3.fromRGB(200, 245, 255), spike)
+	end
+	-- Wings: three fanned membrane panels on each side.
 	for _, side in { -1, 1 } do
-		part(m, Vector3.new(1.6, 0.12, 1.0), CFrame.new(side * 1.7, 0.8, 0.3) * CFrame.Angles(0, 0, math.rad(side * 25)), Color3.fromRGB(120, 200, 255), {
-			Material = Enum.Material.Glass,
-			Transparency = 0.3,
-			CanCollide = false,
-		})
+		for k = 0, 2 do
+			part(m, Vector3.new(1.4 - k * 0.2, 0.08, 0.55), CFrame.new(side * (1.55 + k * 0.05), 0.95 - k * 0.2, 0.2 + k * 0.45) * CFrame.Angles(math.rad(k * -12), math.rad(side * k * 12), math.rad(side * (30 - k * 8))), Color3.fromRGB(130, 205, 255), {
+				Material = Enum.Material.Glass,
+				Transparency = 0.25,
+				CanCollide = false,
+			})
+		end
 	end
-	part(m, Vector3.new(0.5, 0.5, 1.4), CFrame.new(0, -0.4, 1.6) * CFrame.Angles(math.rad(-20), 0, 0), C.Ice, {
-		Material = Enum.Material.Glass,
-		Transparency = 0.15,
-		CanCollide = false,
-	})
+	tube(m, { Vector3.new(0, -0.3, 1.0), Vector3.new(0, -0.6, 1.6), Vector3.new(0.4, -0.75, 2.1), Vector3.new(0.9, -0.65, 2.3) }, 0.45, function()
+		return C.Ice
+	end, { Material = Enum.Material.Glass, Transparency = 0.15, CanCollide = false })
 	local sparkle = Instance.new("Sparkles")
 	sparkle.SparkleColor = Color3.fromRGB(180, 240, 255)
 	sparkle.Parent = body
@@ -428,20 +567,24 @@ end
 function ModelFactory.Egg(): Model
 	local m = newModel("HolidayEgg")
 	local shell = ellipsoid(m, Vector3.new(3, 4, 3), CFrame.new(), C.Red, { Name = "Shell", CanCollide = false })
+	shell.Reflectance = 0.08
 	local function band(y: number, color: Color3, h: number)
 		local r = 1.5 * math.sqrt(math.max(0, 1 - (y / 2) ^ 2))
 		vcyl(m, h, r * 2 + 0.06, CFrame.new(0, y, 0), color, NC)
 	end
-	band(0, C.Green, 0.5)
-	band(0.32, C.Gold, 0.12)
-	band(-0.32, C.Gold, 0.12)
-	band(1.1, C.White, 0.18)
-	band(-1.1, C.White, 0.18)
-	-- Tiny trees around the green band.
-	for i = 0, 5 do
-		local a = i / 6 * math.pi * 2
-		local pos = Vector3.new(math.cos(a) * 1.55, 0.65, math.sin(a) * 1.55)
-		part(m, Vector3.new(0.3, 0.35, 0.08), CFrame.lookAt(pos, Vector3.new(0, 0.65, 0)), C.DarkGreen, NC)
+	band(0, C.Green, 0.55)
+	band(0.34, C.Gold, 0.13)
+	band(-0.34, C.Gold, 0.13)
+	band(1.15, C.White, 0.2)
+	band(-1.15, C.White, 0.2)
+	-- White dots on the green band and gold studs on the red shell.
+	for i = 0, 11 do
+		local a = i / 12 * math.pi * 2
+		ball(m, 0.22, Vector3.new(math.cos(a) * 1.53, 0, math.sin(a) * 1.53), C.White, NC)
+		local a2 = a + math.pi / 12
+		local y = if i % 2 == 0 then 0.75 else -0.75
+		local r = 1.5 * math.sqrt(1 - (y / 2) ^ 2)
+		ball(m, 0.18, Vector3.new(math.cos(a2) * r, y, math.sin(a2) * r), C.Gold, { Material = NEON, CanCollide = false })
 	end
 	return finish(m, shell)
 end
@@ -457,27 +600,56 @@ local function blockyCharacter(m: Model, shirt: Color3, pants: Color3, scale: nu
 	part(m, Vector3.new(1, 2, 1) * s, CFrame.new(0.5 * s, 1 * s, 0), pants)
 	part(m, Vector3.new(1, 2, 1) * s, CFrame.new(-1.5 * s, 3 * s, 0), shirt)
 	part(m, Vector3.new(1, 2, 1) * s, CFrame.new(1.5 * s, 3 * s, 0), shirt)
-	part(m, Vector3.new(1.2, 1.2, 1.2) * s, CFrame.new(0, 4.6 * s, 0), C.Skin, { Name = "Head" })
-	for _, x in { -0.25, 0.25 } do
-		ball(m, 0.18 * s, Vector3.new(x * s, 4.75 * s, -0.6 * s), C.Black, NC)
+	-- Boots and mittens.
+	for _, x in { -0.5, 0.5 } do
+		part(m, Vector3.new(1.06, 0.6, 1.25) * s, CFrame.new(x * s, 0.3 * s, -0.1 * s), C.Black, NC)
 	end
+	for _, x in { -1.5, 1.5 } do
+		part(m, Vector3.new(1.04, 0.5, 1.04) * s, CFrame.new(x * s, 2.15 * s, 0), C.White, NC)
+	end
+	part(m, Vector3.new(1.25, 1.25, 1.25) * s, CFrame.new(0, 4.62 * s, 0), C.Skin, { Name = "Head" })
+	for _, x in { -0.27, 0.27 } do
+		ball(m, 0.2 * s, Vector3.new(x * s, 4.78 * s, -0.62 * s), C.Black, NC)
+		ball(m, 0.07 * s, Vector3.new((x + 0.05) * s, 4.83 * s, -0.71 * s), C.White, NC)
+		ball(m, 0.22 * s, Vector3.new(x * 1.6 * s, 4.45 * s, -0.6 * s), Color3.fromRGB(255, 150, 150), NC)
+	end
+	ball(m, 0.24 * s, Vector3.new(0, 4.58 * s, -0.66 * s), Color3.fromRGB(255, 170, 140), NC)
 	return torso
 end
 
 function ModelFactory.SantaCoach(): Model
 	local m = newModel("SantaCoach")
 	local s = 1.6
+	local fur = { Material = Enum.Material.Sand, CanCollide = false }
 	local torso = blockyCharacter(m, C.Red, C.Red, s)
-	part(m, Vector3.new(2.05, 0.35, 1.05) * s, CFrame.new(0, 2.2 * s, 0), C.Black)
-	part(m, Vector3.new(0.5, 0.3, 1.08) * s, CFrame.new(0, 2.2 * s, 0), C.Gold, { Material = NEON })
-	part(m, Vector3.new(0.12, 2, 1.04) * s, CFrame.new(0, 3 * s, 0), C.White)
-	part(m, Vector3.new(1.3, 0.9, 0.5) * s, CFrame.new(0, 4.2 * s, -0.5 * s), C.White, { Name = "Beard" })
-	vcyl(m, 0.3 * s, 1.5 * s, CFrame.new(0, 5.3 * s, 0), C.White)
-	for i = 0, 3 do
-		vcyl(m, 0.3 * s, (1.25 - i * 0.28) * s, CFrame.new(0.08 * i * s, (5.55 + i * 0.25) * s, 0), C.Red)
+	part(m, Vector3.new(2.06, 0.35, 1.06) * s, CFrame.new(0, 2.2 * s, 0), C.Black)
+	part(m, Vector3.new(0.5, 0.32, 1.1) * s, CFrame.new(0, 2.2 * s, 0), C.Gold, { Material = NEON })
+	part(m, Vector3.new(0.3, 2, 1.05) * s, CFrame.new(0, 3 * s, 0), C.White, fur)
+	for _, x in { -1.5, 1.5 } do
+		part(m, Vector3.new(1.08, 0.3, 1.08) * s, CFrame.new(x * s, 2.5 * s, 0), C.White, fur)
 	end
-	ball(m, 0.45 * s, Vector3.new(0.4 * s, 6.6 * s, 0), C.White)
-	part(m, Vector3.new(0.35, 0.25, 0.25) * s, CFrame.new(0.3 * s, 3.6 * s, -0.55 * s), C.Gold, { Material = Enum.Material.Metal, Name = "Whistle" })
+	-- Fluffy beard and moustache.
+	part(m, Vector3.new(1.3, 0.75, 0.45) * s, CFrame.new(0, 4.15 * s, -0.55 * s), C.White, { Material = Enum.Material.Sand, Name = "Beard" })
+	ball(m, 0.9 * s, Vector3.new(0, 3.85 * s, -0.55 * s), C.White, fur)
+	for _, x in { -0.3, 0.3 } do
+		ball(m, 0.42 * s, Vector3.new(x * s, 4.4 * s, -0.68 * s), C.White, fur)
+	end
+	-- Hat with a floppy tip.
+	vcyl(m, 0.35 * s, 1.45 * s, CFrame.new(0, 5.35 * s, 0), C.White, fur)
+	local tip = { Vector3.new(0, 5.6, 0) * s, Vector3.new(0.1, 6.15, 0) * s, Vector3.new(0.5, 6.5, 0) * s }
+	for i = 1, #tip - 1 do
+		local d = (1.25 - i * 0.4) * s
+		tube(m, { tip[i], tip[i + 1] }, d, function()
+			return C.Red
+		end, NC)
+		ball(m, d, tip[i + 1], C.Red, NC)
+	end
+	ball(m, 0.5 * s, Vector3.new(0.78 * s, 6.5 * s, 0), C.White, fur)
+	-- Coach whistle on a lanyard.
+	part(m, Vector3.new(0.35, 0.25, 0.3) * s, CFrame.new(0.35 * s, 3.4 * s, -0.6 * s), C.Gold, { Material = Enum.Material.Metal, Name = "Whistle" })
+	tube(m, { Vector3.new(-0.5, 4.0, -0.52) * s, Vector3.new(0.35, 3.45, -0.58) * s }, 0.06 * s, function()
+		return C.Black
+	end, NC)
 	return finish(m, torso)
 end
 
@@ -485,13 +657,30 @@ function ModelFactory.WorkshopElf(): Model
 	local m = newModel("WorkshopElf")
 	local s = 1.2
 	local torso = blockyCharacter(m, C.Green, C.DarkRed, s)
-	part(m, Vector3.new(2.05, 0.3, 1.05) * s, CFrame.new(0, 2.2 * s, 0), C.Gold)
+	part(m, Vector3.new(2.06, 0.3, 1.06) * s, CFrame.new(0, 2.2 * s, 0), C.Gold)
+	-- Zig-zag collar.
 	for i = 0, 4 do
-		vcyl(m, 0.35 * s, (1.3 - i * 0.25) * s, CFrame.new(0, (5.3 + i * 0.32) * s, 0), C.Green)
+		part(m, Vector3.new(0.45, 0.45, 0.1) * s, CFrame.new((-0.8 + i * 0.4) * s, 3.85 * s, -0.52 * s) * CFrame.Angles(0, 0, math.rad(45)), C.Red, NC)
 	end
-	ball(m, 0.35 * s, Vector3.new(0, 7.0 * s, 0), C.Gold, { Material = NEON })
-	for _, x in { -0.75, 0.75 } do
-		part(m, Vector3.new(0.5, 0.25, 0.2) * s, CFrame.new(x * s, 4.7 * s, 0) * CFrame.Angles(0, 0, math.rad(x > 0 and 30 or -30)), C.Skin)
+	-- Curly-toed shoes.
+	for _, x in { -0.5, 0.5 } do
+		tube(m, { Vector3.new(x, 0.3, -0.4) * s, Vector3.new(x, 0.35, -0.95) * s, Vector3.new(x, 0.65, -1.15) * s }, 0.35 * s, function()
+			return C.DarkGreen
+		end, NC)
+	end
+	-- Pointy hat bending back with a bell.
+	vcyl(m, 0.3 * s, 1.35 * s, CFrame.new(0, 5.35 * s, 0), C.Red, NC)
+	local pts = { Vector3.new(0, 5.5, 0) * s, Vector3.new(0, 6.2, 0.15) * s, Vector3.new(0, 6.75, 0.55) * s, Vector3.new(0, 6.95, 1.05) * s }
+	for i = 1, #pts - 1 do
+		local d = (1.2 - i * 0.33) * s
+		tube(m, { pts[i], pts[i + 1] }, d, function()
+			return C.Green
+		end, NC)
+		ball(m, d, pts[i + 1], C.Green, NC)
+	end
+	ball(m, 0.4 * s, Vector3.new(0, 6.9, 1.3) * s, C.Gold, { Material = NEON })
+	for _, x in { -0.8, 0.8 } do
+		part(m, Vector3.new(0.55, 0.28, 0.22) * s, CFrame.new(x * s, 4.75 * s, 0) * CFrame.Angles(0, 0, math.rad(x > 0 and 30 or -30)), C.Skin)
 	end
 	return finish(m, torso)
 end
@@ -560,11 +749,30 @@ function ModelFactory.YetiBoss(): Model
 	for i = 0, 27 do
 		local a = i / 28 * math.pi * 2
 		local y = 10 + (i / 28) * 14
-		local pos = Vector3.new(math.cos(a) * 11.4, y, math.sin(a) * 8.4)
+		local pos = Vector3.new(math.cos(a) * 12, y, math.sin(a) * 9.2)
 		local bulb = ball(m, 1.1, pos, BULB_COLORS[(i % #BULB_COLORS) + 1], { Material = NEON, CanCollide = false })
 		if i % 7 == 0 then
 			light(bulb, bulb.Color, 16, 2)
 		end
+	end
+	-- Garland of lights slung diagonally across the chest.
+	local garland = { Vector3.new(-12, 27, -8.8), Vector3.new(-4, 21, -9.4), Vector3.new(4, 14, -9.4), Vector3.new(11, 7, -8.8) }
+	tube(m, garland, 1.2, function()
+		return C.DarkGreen
+	end, { CanCollide = false })
+	for i = 0, 9 do
+		local t = i / 9
+		local seg = math.min(#garland - 1, math.floor(t * (#garland - 1)) + 1)
+		local local_t = t * (#garland - 1) - (seg - 1)
+		local pos = garland[seg]:Lerp(garland[seg + 1], local_t) + Vector3.new(0, -1, -0.4)
+		local bulb = ball(m, 2.6, pos, BULB_COLORS[(i % #BULB_COLORS) + 1], { Material = NEON, CanCollide = false })
+		if i % 3 == 0 then
+			light(bulb, bulb.Color, 18, 2)
+		end
+	end
+	-- Fur tufts on the head and shoulders.
+	for _, pos in { Vector3.new(-4, 41.5, 0), Vector3.new(0, 42, -1), Vector3.new(4, 41.5, 0), Vector3.new(-13, 28.5, 0), Vector3.new(13, 28.5, 0) } do
+		ball(m, 5, pos, C.White, { Material = Enum.Material.Sand, CanCollide = false })
 	end
 	head:SetAttribute("IsHead", true)
 	return finish(m, body)
@@ -577,25 +785,42 @@ end
 function ModelFactory.PineTree(height: number): Model
 	local m = newModel("PineTree")
 	local h = height
-	local trunk = vcyl(m, h * 0.18, h * 0.09, CFrame.new(0, h * 0.09, 0), C.DarkBrown, { Name = "Trunk" })
+	local trunk = vcyl(m, h * 0.2, h * 0.1, CFrame.new(0, h * 0.1, 0), C.DarkBrown, { Name = "Trunk", Material = Enum.Material.Wood })
 	local tiers = 4
+	local slices = 5
+	local top = 0
 	for i = 0, tiers - 1 do
-		local t = i / tiers
-		local d = h * (0.62 - t * 0.42)
-		local y = h * (0.2 + t * 0.19)
-		local th = h * 0.17
-		vcyl(m, th, d, CFrame.new(0, y + th / 2, 0), if i % 2 == 0 then C.DarkGreen else C.Green, { CanCollide = i == 0 })
-		vcyl(m, th * 0.2, d * 0.82, CFrame.new(0, y + th + th * 0.1, 0), C.Snow, NC)
-		local bulbs = 6 - i
+		local baseY = h * (0.15 + i * 0.18)
+		local tierH = h * 0.26
+		local baseD = h * (0.66 - i * 0.13)
+		local sliceH = tierH / slices
+		for k = 0, slices - 1 do
+			local t = k / slices
+			local d = baseD * (1 - t * 0.72)
+			local isSnow = k == slices - 1
+			local color = if isSnow then C.Snow elseif k % 2 == 0 then C.DarkGreen else Color3.fromRGB(34, 130, 62)
+			vcyl(m, sliceH * 1.02, d, CFrame.new(0, baseY + sliceH * (k + 0.5), 0), color, {
+				Material = if isSnow then Enum.Material.Sand else SMOOTH,
+				CanCollide = i == 0 and k == 0,
+			})
+		end
+		-- Snow lip and fairy-light bulbs around the tier's bottom edge.
+		vcyl(m, sliceH * 0.35, baseD * 0.96, CFrame.new(0, baseY + sliceH * 1.05, 0), C.Snow, { Material = Enum.Material.Sand, CanCollide = false })
+		local bulbs = 9 - i * 2
 		for b = 0, bulbs - 1 do
-			local a = (b / bulbs) * math.pi * 2 + i
-			ball(m, h * 0.035, Vector3.new(math.cos(a) * d / 2, y + th * 0.4, math.sin(a) * d / 2), BULB_COLORS[((b + i) % #BULB_COLORS) + 1], {
+			local a = (b / bulbs) * math.pi * 2 + i * 0.7
+			ball(m, h * 0.04, Vector3.new(math.cos(a) * baseD / 2, baseY + sliceH * 0.4, math.sin(a) * baseD / 2), BULB_COLORS[((b + i) % #BULB_COLORS) + 1], {
 				Material = NEON,
 				CanCollide = false,
 			})
 		end
+		top = baseY + tierH
 	end
-	local star = part(m, Vector3.new(h * 0.07, h * 0.07, h * 0.07), CFrame.new(0, h * 1.0, 0) * CFrame.Angles(0, 0, math.rad(45)), C.Gold, { Material = NEON, CanCollide = false })
+	-- Star: two crossed diamonds and a glowing core sitting on the tip.
+	local starY = top + h * 0.04
+	local star = part(m, Vector3.new(h * 0.08, h * 0.08, h * 0.03), CFrame.new(0, starY, 0) * CFrame.Angles(0, 0, math.rad(45)), C.Gold, { Material = NEON, CanCollide = false })
+	part(m, Vector3.new(h * 0.08, h * 0.08, h * 0.03), CFrame.new(0, starY, 0) * CFrame.Angles(0, math.rad(90), math.rad(45)), C.Gold, { Material = NEON, CanCollide = false })
+	part(m, Vector3.new(h * 0.03, h * 0.12, h * 0.03), CFrame.new(0, starY, 0), C.Gold, { Material = NEON, CanCollide = false })
 	light(star, C.Gold, h * 0.6, 1)
 	return finish(m, trunk)
 end
@@ -603,9 +828,15 @@ end
 function ModelFactory.Gift(size: number, color: Color3, ribbon: Color3): Model
 	local m = newModel("Gift")
 	local box = part(m, Vector3.new(size, size, size), CFrame.new(0, size / 2, 0), color, { Name = "Box" })
-	part(m, Vector3.new(size * 1.02, size * 1.02, size * 0.2), CFrame.new(0, size / 2, 0), ribbon, NC)
-	part(m, Vector3.new(size * 0.2, size * 1.02, size * 1.02), CFrame.new(0, size / 2, 0), ribbon, NC)
-	ball(m, size * 0.3, Vector3.new(0, size * 1.05, 0), ribbon, NC)
+	part(m, Vector3.new(size * 1.06, size * 0.16, size * 1.06), CFrame.new(0, size * 0.92, 0), color, NC)
+	part(m, Vector3.new(size * 1.08, size * 1.02, size * 0.18), CFrame.new(0, size / 2, 0), ribbon, NC)
+	part(m, Vector3.new(size * 0.18, size * 1.02, size * 1.08), CFrame.new(0, size / 2, 0), ribbon, NC)
+	for _, side in { -1, 1 } do
+		tube(m, arc(Vector3.new(side * size * 0.2, size * 1.12, 0), size * 0.15, side > 0 and math.pi or 0, side > 0 and -0.3 or math.pi + 0.3, 5), size * 0.1, function()
+			return ribbon
+		end, NC)
+	end
+	ball(m, size * 0.2, Vector3.new(0, size * 1.05, 0), ribbon, NC)
 	return finish(m, box)
 end
 
@@ -635,8 +866,18 @@ function ModelFactory.Chimney(): Model
 	part(m, Vector3.new(wall, h, w - wall * 2), CFrame.new(-w / 2 + wall / 2, h / 2, 0), C.Brick, opts)
 	part(m, Vector3.new(wall, h, w - wall * 2), CFrame.new(w / 2 - wall / 2, h / 2, 0), C.Brick, opts)
 	part(m, Vector3.new(w - wall * 2, 1, w - wall * 2), CFrame.new(0, 0.5, 0), C.DarkBrown)
-	-- Snow cap and neon green scoring rim.
+	-- Darker brick ledge and base plinth.
+	local ledge = Color3.fromRGB(125, 52, 38)
+	part(m, Vector3.new(w + 0.8, 1.4, w + 0.8), CFrame.new(0, h - 2.2, 0), ledge, { Material = Enum.Material.Brick, CanCollide = false })
+	part(m, Vector3.new(w + 1.2, 1.6, w + 1.2), CFrame.new(0, 0.8, 0), ledge, { Material = Enum.Material.Brick })
+	-- Snow cap with drips and a neon green scoring rim.
 	local capOpts = { Material = Enum.Material.Sand }
+	for i = 0, 7 do
+		local side = if i < 4 then -1 else 1
+		local x = -w / 2 + 2 + (i % 4) * ((w - 4) / 3)
+		local len = 1.2 + (i % 3) * 0.7
+		part(m, Vector3.new(1.4, len, 0.5), CFrame.new(x, h - len / 2, side * (w / 2 + 0.15)), C.Snow, { Material = Enum.Material.Sand, CanCollide = false })
+	end
 	for _, side in { -1, 1 } do
 		part(m, Vector3.new(w + 1.5, 1.4, wall + 0.8), CFrame.new(0, h + 0.7, side * (w / 2 - wall / 2)), C.Snow, capOpts)
 		part(m, Vector3.new(wall + 0.8, 1.4, w - wall * 2), CFrame.new(side * (w / 2 - wall / 2), h + 0.7, 0), C.Snow, capOpts)
@@ -705,12 +946,22 @@ function ModelFactory.DistanceArch(label: string, span: number): Model
 	local height = 22
 	stripedPost(m, CFrame.new(-span / 2, 0, 0), height, 2.2, NC)
 	stripedPost(m, CFrame.new(span / 2, 0, 0), height, 2.2, NC)
-	local beam = part(m, Vector3.new(span + 2, 2, 2), CFrame.new(0, height, 0), C.White, { Name = "Beam", CanCollide = false })
+	local beam = part(m, Vector3.new(span + 2, 1.6, 1.6), CFrame.new(0, height, 0), C.White, { Name = "Beam", CanCollide = false })
+	-- Candy-striped crossbar with gold post caps.
+	stripedPost(m, CFrame.new(-span / 2 - 1, height, 0) * CFrame.Angles(0, 0, -math.pi / 2), span + 2, 2.2, NC)
+	for _, x in { -span / 2, span / 2 } do
+		ball(m, 3, Vector3.new(x, height + 0.5, 0), C.Gold, { Material = Enum.Material.Neon, CanCollide = false })
+		vcyl(m, 1, 3.2, CFrame.new(x, 0.5, 0), C.Snow, { Material = Enum.Material.Sand, CanCollide = false })
+	end
 	for i = 0, 15 do
 		local x = -span / 2 + (i / 15) * span
 		ball(m, 0.9, Vector3.new(x, height - 1.3, -1.1), BULB_COLORS[(i % #BULB_COLORS) + 1], { Material = NEON, CanCollide = false })
 	end
 	local sign = part(m, Vector3.new(18, 7, 1), CFrame.new(0, height + 4.5, 0), C.Red, { Name = "Sign", CanCollide = false })
+	part(m, Vector3.new(19.4, 8.4, 0.8), CFrame.new(0, height + 4.5, 0.25), C.Gold, { Reflectance = 0.2, CanCollide = false })
+	for _, x in { -6, 6 } do
+		part(m, Vector3.new(0.4, 4, 0.4), CFrame.new(x, height + 1.4, 0.3), C.Gold, NC)
+	end
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.PixelsPerStud = 30
@@ -765,7 +1016,7 @@ function ModelFactory.TargetRing(radius: number, mult: number, palette: { Color3
 	local colors = palette or { C.Red, C.White }
 	local center = part(m, Vector3.new(1, 1, 1), CFrame.new(), C.White, { Transparency = 1, CanCollide = false, Name = "Center" })
 	center.CanQuery = false
-	ring(m, CFrame.new(), radius, 1.6, 28, function(i)
+	ring(m, CFrame.new(), radius, 1.6, 36, function(i)
 		return colors[(i % #colors) + 1]
 	end, { Material = NEON, CanCollide = false })
 	for i = 0, 5 do
@@ -841,7 +1092,8 @@ function ModelFactory.PeppermintTorch(): Model
 	local m = newModel("PeppermintTorch")
 	local base = vcyl(m, 1, 3, CFrame.new(0, 0.5, 0), C.White, { Name = "Base" })
 	stripedPost(m, CFrame.new(0, 1, 0), 9, 1.2)
-	local flame = ball(m, 2.2, Vector3.new(0, 11, 0), Color3.fromRGB(120, 255, 230), { Material = NEON, CanCollide = false })
+	vcyl(m, 1.2, 2.6, CFrame.new(0, 10.4, 0), C.Gold, { Reflectance = 0.2, CanCollide = false })
+	local flame = ball(m, 2.2, Vector3.new(0, 11.2, 0), Color3.fromRGB(120, 255, 230), { Material = NEON, CanCollide = false })
 	light(flame, Color3.fromRGB(120, 255, 230), 28, 2)
 	local fire = Instance.new("Fire")
 	fire.Color = Color3.fromRGB(120, 255, 230)
