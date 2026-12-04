@@ -97,6 +97,31 @@ local function light(parent: Instance, color: Color3, range: number, brightness:
 	return l
 end
 
+-- World-space text on one face of a part. Scales with distance, unlike BillboardGuis.
+local function surfaceText(target: BasePart, face: Enum.NormalId, text: string, color: Color3, strokeColor: Color3): TextLabel
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	gui.Parent = target
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(0.92, 0.84)
+	label.Position = UDim2.fromScale(0.04, 0.08)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.Text = text
+	label.TextScaled = true
+	label.TextColor3 = color
+	label.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 4
+	stroke.Color = strokeColor
+	stroke.Parent = label
+	return label
+end
+ModelFactory.SurfaceText = surfaceText
+
 local function newModel(name: string): Model
 	local m = Instance.new("Model")
 	m.Name = name
@@ -897,7 +922,8 @@ function ModelFactory.Chimney(): Model
 		Transparency = 0.6,
 		CanCollide = false,
 	})
-	light(glow, Color3.fromRGB(60, 255, 110), 20, 2)
+	-- Shadowed and short-range so the glow stays inside the flue instead of tinting the bricks.
+	light(glow, Color3.fromRGB(60, 255, 110), 9, 1.5).Shadows = true
 	return finish(m, base)
 end
 
@@ -962,23 +988,7 @@ function ModelFactory.DistanceArch(label: string, span: number): Model
 	for _, x in { -6, 6 } do
 		part(m, Vector3.new(0.4, 4, 0.4), CFrame.new(x, height + 1.4, 0.3), C.Gold, NC)
 	end
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.PixelsPerStud = 30
-	gui.LightInfluence = 0
-	gui.Parent = sign
-	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
-	text.BackgroundTransparency = 1
-	text.Font = Enum.Font.FredokaOne
-	text.Text = label
-	text.TextScaled = true
-	text.TextColor3 = C.White
-	text.Parent = gui
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 6
-	stroke.Color = C.DarkRed
-	stroke.Parent = text
+	surfaceText(sign, Enum.NormalId.Front, label, C.White, C.DarkRed)
 	light(beam, Color3.fromRGB(255, 230, 180), 30, 1)
 	return finish(m, beam)
 end
@@ -990,22 +1000,18 @@ function ModelFactory.LaunchPad(radius: number): Model
 	ring(m, CFrame.new(0, 1.1, 0) * CFrame.Angles(math.rad(90), 0, 0), radius - 0.4, 0.5, 24, function(i)
 		return if i % 2 == 0 then C.Gold else C.White
 	end, { Material = NEON, CanCollide = false })
-	local top = part(m, Vector3.new(radius * 1.3, 0.1, radius * 1.3), CFrame.new(0, 1.12, 0), C.White, { Transparency = 1, CanCollide = false, Name = "Label" })
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Top
-	gui.PixelsPerStud = 20
-	gui.LightInfluence = 0
-	gui.Parent = top
-	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 0.5)
-	text.Position = UDim2.fromScale(0, 0.25)
-	text.BackgroundTransparency = 1
-	text.Font = Enum.Font.FredokaOne
-	text.Text = "THROW"
-	text.TextScaled = true
-	text.TextColor3 = C.Gold
+	-- A flat label whose Front face points up (Front-face SurfaceGui orientation is
+	-- well defined: GUI up = part +Y). After the 90° tilt, GUI up points back toward
+	-- the spawn side, so the text is turned 180° to read upright from behind the pad.
+	local top = part(m, Vector3.new(radius * 1.3, radius * 1.3, 0.1), CFrame.new(0, 1.12, 0) * CFrame.Angles(math.rad(90), 0, 0), C.White, {
+		Transparency = 1,
+		CanCollide = false,
+		Name = "Label",
+	})
+	local text = surfaceText(top, Enum.NormalId.Front, "THROW", C.Gold, C.DarkRed)
+	text.Size = UDim2.fromScale(0.9, 0.4)
+	text.Position = UDim2.fromScale(0.05, 0.3)
 	text.Rotation = 180
-	text.Parent = gui
 	light(pad, Color3.fromRGB(255, 220, 120), 18, 1.5)
 	return finish(m, pad)
 end
@@ -1115,23 +1121,14 @@ function ModelFactory.Portal(label: string, color: Color3): Model
 		Name = "Field",
 	})
 	part(m, Vector3.new(14, 1.6, 1.6), CFrame.new(0, 14.4, 0), C.Gold, { Material = NEON })
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(220, 50)
-	bb.StudsOffset = Vector3.new(0, 10, 0)
-	bb.LightInfluence = 0
-	bb.Parent = field
-	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
-	text.BackgroundTransparency = 1
-	text.Font = Enum.Font.FredokaOne
-	text.TextScaled = true
-	text.Text = label
-	text.TextColor3 = C.White
-	text.Parent = bb
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 3
-	stroke.Color = C.DarkGreen
-	stroke.Parent = text
+	-- Name plank above the arch, readable from both sides.
+	local plank = part(m, Vector3.new(15, 3.2, 0.8), CFrame.new(0, 17, 0), C.DarkGreen, { Name = "Sign", CanCollide = false })
+	part(m, Vector3.new(15.8, 4, 0.6), CFrame.new(0, 17, 0), C.Gold, { Reflectance = 0.2, CanCollide = false })
+	for _, x in { -5, 5 } do
+		part(m, Vector3.new(0.4, 1.8, 0.4), CFrame.new(x, 15.4, 0), C.Gold, NC)
+	end
+	surfaceText(plank, Enum.NormalId.Front, label, C.White, C.DarkGreen)
+	surfaceText(plank, Enum.NormalId.Back, label, C.White, C.DarkGreen)
 	return finish(m, field)
 end
 

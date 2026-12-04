@@ -100,13 +100,13 @@ local function addPrompt(parent: BasePart, action: string, object: string, name:
 end
 
 local function addNPCs(parent: Instance, origin: CFrame)
-	local santa = place(ModelFactory.SantaCoach(), origin * CFrame.new(16, 0, 2) * CFrame.Angles(0, math.rad(60), 0), parent)
+	local santa = place(ModelFactory.SantaCoach(), origin * CFrame.new(18, 0, -4) * CFrame.Angles(0, math.rad(60), 0), parent)
 	addPrompt(santa.PrimaryPart :: BasePart, "Daily Quests", "Santa Coach", "QuestPrompt")
-	local elf = place(ModelFactory.WorkshopElf(), origin * CFrame.new(-16, 0, 4) * CFrame.Angles(0, math.rad(-60), 0), parent)
+	local elf = place(ModelFactory.WorkshopElf(), origin * CFrame.new(-18, 0, -4) * CFrame.Angles(0, math.rad(-60), 0), parent)
 	addPrompt(elf.PrimaryPart :: BasePart, "Open Shop", "Workshop Elf", "ShopPrompt")
 
 	-- Stall behind the elf.
-	local stallCf = origin * CFrame.new(-20, 0, 10)
+	local stallCf = origin * CFrame.new(-17, 0, 6)
 	part(parent, Vector3.new(10, 4, 4), stallCf * CFrame.new(0, 2, 0), C.Brown, { Material = Enum.Material.WoodPlanks })
 	ModelFactory.StripedPost(parent, stallCf * CFrame.new(-4.5, 0, 0), 10, 0.8)
 	ModelFactory.StripedPost(parent, stallCf * CFrame.new(4.5, 0, 0), 10, 0.8)
@@ -115,7 +115,8 @@ local function addNPCs(parent: Instance, origin: CFrame)
 	end
 
 	-- Egg dispenser pedestal.
-	local eggCf = origin * CFrame.new(-12, 0, -4)
+	-- Kept clear of the launch pad (radius 10) and the workshop dais (radius 17).
+	local eggCf = origin * CFrame.new(-19, 0, -19)
 	local pedestal = ModelFactory.Part(parent, Vector3.new(1.5, 6, 6), eggCf * CFrame.new(0, 0.75, 0) * CFrame.Angles(0, 0, math.rad(90)), C.Gold, {
 		Shape = Enum.PartType.Cylinder,
 		Material = Enum.Material.Foil,
@@ -133,7 +134,7 @@ local function addPortals(parent: Instance, origin: CFrame, current: number)
 	for _, zone in Config.Zones do
 		if zone.Index ~= current then
 			local color = if zone.Index == 1 then C.Green elseif zone.Index == 2 then C.Gold else Color3.fromRGB(150, 110, 255)
-			local portal = place(ModelFactory.Portal(zone.Short, color), origin * CFrame.new(-10 + slot * 20, 0, 8), parent)
+			local portal = place(ModelFactory.Portal(zone.Short, color), origin * CFrame.new(-8 + slot * 16, 0, 10), parent)
 			local prompt = addPrompt(portal.PrimaryPart :: BasePart, "Travel", zone.Name, "PortalPrompt", 12)
 			prompt:SetAttribute("TargetZone", zone.Index)
 			slot += 1
@@ -462,7 +463,8 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 		Material = Enum.Material.Glacier,
 		Name = "Mountain",
 	})
-	part(folder, Vector3.new(50, 3, 40), CFrame.new(o + Vector3.new(0, peakY + 1.5, -10)) * CFrame.Angles(math.rad(-8), 0, 0), C.Snow, { Material = Enum.Material.Snow, Name = "Ramp" })
+	-- Ramp starts past the pad and slopes down over the canyon edge.
+	part(folder, Vector3.new(50, 3, 36), CFrame.new(o + Vector3.new(0, peakY - 3, 14)) * CFrame.Angles(math.rad(14), 0, 0), C.Snow, { Material = Enum.Material.Snow, Name = "Ramp" })
 	for i = 0, 4 do
 		for _, side in { -1, 1 } do
 			place(ModelFactory.PeppermintTorch(), CFrame.new(o + Vector3.new(side * 40, peakY, -60 + i * 14)), folder)
@@ -470,7 +472,7 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 	end
 	local padCf = CFrame.new(o + Vector3.new(0, peakY, -24)) * CFrame.Angles(0, math.rad(180), 0)
 	addPad(world, folder, 3, padCf)
-	local peakOrigin = CFrame.new(o + Vector3.new(0, peakY, -40)) * CFrame.Angles(0, math.rad(180), 0)
+	local peakOrigin = CFrame.new(o + Vector3.new(0, peakY, -60)) * CFrame.Angles(0, math.rad(180), 0)
 	addNPCs(folder, peakOrigin)
 	addPortals(folder, peakOrigin, 3)
 
@@ -544,9 +546,9 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 	local hpAnchor = part(folder, Vector3.new(1, 1, 1), CFrame.new(o + Vector3.new(0, 82, fortZ)), C.White, { Transparency = 1, CanCollide = false, Name = "YetiHPAnchor" })
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "YetiHP"
-	bb.Size = UDim2.fromOffset(320, 60)
+	bb.Size = UDim2.fromScale(56, 11) -- studs, so it shrinks with distance
 	bb.LightInfluence = 0
-	bb.MaxDistance = 3000
+	bb.MaxDistance = 1600
 	bb.Parent = hpAnchor
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(1, 0, 0.45, 0)

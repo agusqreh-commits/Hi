@@ -37,7 +37,7 @@ dim.Parent = screen
 local rays = Instance.new("Frame")
 rays.AnchorPoint = Vector2.new(0.5, 0.5)
 rays.Size = UDim2.fromOffset(700, 700)
-rays.Position = UDim2.fromScale(0.5, 0.48)
+rays.Position = UDim2.fromScale(0.5, 0.36)
 rays.BackgroundTransparency = 1
 rays.Parent = screen
 for i = 0, 11 do
@@ -54,13 +54,18 @@ end
 
 local viewport = Instance.new("ViewportFrame")
 viewport.AnchorPoint = Vector2.new(0.5, 0.5)
-viewport.Size = UDim2.fromOffset(420, 420)
-viewport.Position = UDim2.fromScale(0.5, 0.48)
+-- Sized from screen height so the labels below always fit (e.g. 768px laptops).
+viewport.Size = UDim2.fromScale(0.55, 0.55)
+viewport.Position = UDim2.fromScale(0.5, 0.36)
 viewport.BackgroundTransparency = 1
 viewport.Ambient = Color3.fromRGB(200, 200, 210)
 viewport.LightColor = Color3.fromRGB(255, 255, 255)
 viewport.LightDirection = Vector3.new(-0.3, -1, -0.5)
 viewport.Parent = screen
+local aspect = Instance.new("UIAspectRatioConstraint")
+aspect.AspectRatio = 1
+aspect.DominantAxis = Enum.DominantAxis.Height
+aspect.Parent = viewport
 local vpCamera = Instance.new("Camera")
 vpCamera.FieldOfView = 40
 vpCamera.CFrame = CFrame.lookAt(Vector3.new(0, 1.5, -11), Vector3.new(0, 0.3, 0))
@@ -75,9 +80,9 @@ flash.ZIndex = 5
 flash.Parent = screen
 
 local nameLabel = Instance.new("TextLabel")
-nameLabel.AnchorPoint = Vector2.new(0.5, 0)
-nameLabel.Size = UDim2.fromOffset(600, 60)
-nameLabel.Position = UDim2.new(0.5, 0, 0.74, 0)
+nameLabel.AnchorPoint = Vector2.new(0.5, 1)
+nameLabel.Size = UDim2.fromOffset(600, 54)
+nameLabel.Position = UDim2.new(0.5, 0, 1, -120)
 nameLabel.BackgroundTransparency = 1
 nameLabel.Font = FONT
 nameLabel.TextScaled = true
@@ -89,13 +94,13 @@ nameStroke.Thickness = 3
 nameStroke.Parent = nameLabel
 
 local rarityLabel = nameLabel:Clone()
-rarityLabel.Size = UDim2.fromOffset(400, 44)
-rarityLabel.Position = UDim2.new(0.5, 0, 0.74, 62)
+rarityLabel.Size = UDim2.fromOffset(400, 40)
+rarityLabel.Position = UDim2.new(0.5, 0, 1, -74)
 rarityLabel.Parent = screen
 
 local bonusLabel = nameLabel:Clone()
-bonusLabel.Size = UDim2.fromOffset(500, 30)
-bonusLabel.Position = UDim2.new(0.5, 0, 0.74, 110)
+bonusLabel.Size = UDim2.fromOffset(560, 28)
+bonusLabel.Position = UDim2.new(0.5, 0, 1, -36)
 bonusLabel.TextColor3 = Color3.fromRGB(220, 240, 255)
 bonusLabel.Parent = screen
 

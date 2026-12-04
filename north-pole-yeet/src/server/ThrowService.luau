@@ -38,6 +38,7 @@ type Throw = {
 	HitTargets: { [any]: boolean },
 	MaxDistance: number,
 	StillTime: number,
+	ImpactTime: number?,
 	LastDistanceSend: number,
 	Done: boolean,
 }
@@ -169,7 +170,8 @@ local function spawnProjectile(throwable: Config.Throwable, origin: Vector3, vel
 	local model = ModelFactory.Throwable(throwable.Id)
 	ModelFactory.MakePhysical(model)
 	local root = model.PrimaryPart :: BasePart
-	root.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.35, throwable.Elasticity, 1, 100)
+	-- Grippy so landings settle instead of sliding for hundreds of metres.
+	root.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.9, throwable.Elasticity, 100, 100)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.CollisionGroup = PROJECTILE_GROUP
@@ -427,13 +429,17 @@ local function step(dt: number)
 		end
 
 		local age = now - throw.StartTime
+		-- Distance stops counting shortly after the first ground contact, so a
+		-- throw is scored on its flight plus a short bounce, not a long roll.
+		local settle = 0.6 + throw.Throwable.Elasticity * 1.2
+		local settled = throw.ImpactTime ~= nil and now - (throw.ImpactTime :: number) > settle
 		if age > 0.4 and root.AssemblyLinearVelocity.Magnitude < 4 then
 			throw.StillTime += dt
 		else
 			throw.StillTime = 0
 		end
 		local zoneOrigin = Config.Zones[throw.Zone].Origin
-		if throw.StillTime > 0.35 or age > Config.ProjectileLifetime or pos.Y < zoneOrigin.Y - 150 then
+		if settled or throw.StillTime > 0.35 or age > Config.ProjectileLifetime or pos.Y < zoneOrigin.Y - 150 then
 			finish(throw)
 		end
 		throw.Prev = pos
@@ -497,10 +503,16 @@ local function onRequestThrow(player: Player, charge: any, look: any)
 		HitTargets = {},
 		MaxDistance = 0,
 		StillTime = 0,
+		ImpactTime = nil,
 		LastDistanceSend = 0,
 		Done = false,
 	}
 	active[player] = throw
+	throw.Root.Touched:Connect(function(hit: BasePart)
+		if throw.ImpactTime == nil and hit.CanCollide and os.clock() - now > 0.15 then
+			throw.ImpactTime = os.clock()
+		end
+	end)
 	feedback(player, "Launch", { Projectile = model, Perfect = perfect, Charge = charge, Speed = speed })
 end
 
