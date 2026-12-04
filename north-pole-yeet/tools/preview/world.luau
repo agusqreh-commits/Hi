@@ -2,79 +2,14 @@
 -- exports parts near each launch area as JSON for index.html.
 -- Usage: lune run world.luau <north-pole-yeet/src> <outDir>
 local fs = require("@lune/fs")
-local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
-local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
+local Vector3 = roblox.Vector3
 local process = require("@lune/process")
-local SRC = process.args[1] .. "/"
+local built = require("../lib/buildWorld")(process.args[1])
 local OUT = process.args[2]
 
-local function pivotOf(m)
-  local pp = m.PrimaryPart
-  if pp then return pp.CFrame * pp.PivotOffset end
-  return m.WorldPivot
-end
-roblox.implementMethod("Model", "GetPivot", function(m) return pivotOf(m) end)
-roblox.implementMethod("Model", "PivotTo", function(m, target)
-  local delta = target * pivotOf(m):Inverse()
-  for _, d in m:GetDescendants() do
-    if d:IsA("BasePart") then d.CFrame = delta * d.CFrame end
-  end
-  if not m.PrimaryPart then m.WorldPivot = target end
-end)
-roblox.implementMethod("Model", "ScaleTo", function(m, s)
-  local cur = m:GetAttribute("_scale") or 1
-  local f = s / cur
-  local p = pivotOf(m)
-  for _, d in m:GetDescendants() do
-    if d:IsA("BasePart") then
-      local rel = p:ToObjectSpace(d.CFrame)
-      d.CFrame = p * (CFrame.new(rel.Position * f) * rel.Rotation)
-      d.Size = d.Size * f
-    end
-  end
-  m:SetAttribute("_scale", s)
-end)
-
--- Minimal Random (Lune has none).
-local Random = {}
-Random.__index = Random
-function Random.new(seed) return setmetatable({ s = (seed or 1) % 2147483647 }, Random) end
-function Random:NextNumber(a, b)
-  self.s = (self.s * 48271) % 2147483647
-  local r = self.s / 2147483647
-  if a then return a + (b - a) * r end
-  return r
-end
-function Random:NextInteger(a, b) return math.floor(self:NextNumber(a, b + 1 - 1e-9)) end
-
-local baseEnv = {
-  Instance = roblox.Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = roblox.Color3, Enum = roblox.Enum,
-  UDim2 = roblox.UDim2, UDim = roblox.UDim, Vector2 = roblox.Vector2, ColorSequence = roblox.ColorSequence,
-  ColorSequenceKeypoint = roblox.ColorSequenceKeypoint, NumberSequence = roblox.NumberSequence,
-  NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, NumberRange = roblox.NumberRange, Random = Random,
-}
-local function load(path, extra)
-  local env = extra or {}
-  for k, v in baseEnv do if env[k] == nil then env[k] = v end end
-  setmetatable(env, { __index = _G })
-  return luau.load(fs.readFile(path), { environment = env })()
-end
-local Config = load(SRC .. "shared/Config.luau")
-local MF = load(SRC .. "shared/ModelFactory.luau")
-local Shared = { Config = Config, ModelFactory = MF }
-local workspaceFolder = roblox.Instance.new("Folder")
-local stubs = {
-  ReplicatedStorage = { WaitForChild = function() return Shared end },
-  CollectionService = { AddTag = function() end },
-}
-local WB = load(SRC .. "server/WorldBuilder.luau", {
-  game = { GetService = function(_, n) return stubs[n] end },
-  workspace = workspaceFolder,
-  require = function(x) return x end,
-})
-local world = WB.Build()
+local world = built.World
 print("pads", #world.Pads, "rings", #world.Rings, "sensors", #world.Sensors)
 
 local function r(x) return math.floor(x * 100 + 0.5) / 100 end
