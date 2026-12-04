@@ -247,6 +247,8 @@ export type Zone = {
 	UnlockDistance: number,
 	CoinMult: number,
 	Origin: Vector3,
+	-- Highest a throw may rise above the pad (indoor zones have a roof).
+	MaxApex: number?,
 }
 
 -- Zones sit 4,000 studs apart on the X axis; every runway points along +Z.
@@ -270,6 +272,8 @@ Config.Zones = {
 		UnlockDistance = 200,
 		CoinMult = 2,
 		Origin = Vector3.new(4000, 0, 0),
+		-- The rafters sit 262 studs up.
+		MaxApex = 225,
 	},
 	{
 		Index = 3,

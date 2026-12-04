@@ -117,6 +117,21 @@ function Formulas.LaunchDirection(padForward: Vector3, look: Vector3): Vector3
 	return (yawed * math.cos(pitch) + Vector3.yAxis * math.sin(pitch)).Unit
 end
 
+-- Lowers the launch pitch so the arc peaks at most maxApex studs above the
+-- launch point. Without this, strong throws in the workshop hit the roof.
+function Formulas.CapApex(direction: Vector3, speed: number, gravity: number, maxApex: number?): Vector3
+	if not maxApex or speed <= 0 then
+		return direction
+	end
+	local maxSin = math.sqrt(2 * gravity * maxApex) / speed
+	if direction.Y <= maxSin then
+		return direction
+	end
+	local flat = Vector3.new(direction.X, 0, direction.Z).Unit
+	local pitch = math.asin(math.min(maxSin, 1))
+	return (flat * math.cos(pitch) + Vector3.yAxis * math.sin(pitch)).Unit
+end
+
 function Formulas.RebirthCost(state: State): number
 	return math.floor(Config.Rebirth.BaseCost * Config.Rebirth.CostGrowth ^ state.Rebirths)
 end

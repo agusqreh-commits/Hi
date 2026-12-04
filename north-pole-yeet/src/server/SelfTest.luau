@@ -120,11 +120,11 @@ end
 type Throw = { Label: string, Zone: number, Model: Model, Root: BasePart, Origin: Vector3, Predicted: number, Started: number, Impact: number?, ImpactDistance: number?, Max: number, Settle: number, Done: boolean, Result: string? }
 
 local function launch(world: WorldBuilder.World, pad: WorldBuilder.Pad, throwable: Config.Throwable, state: Formulas.State, label: string): Throw
-	local direction = Formulas.LaunchDirection(pad.Forward, pad.Forward)
 	local speed = Formulas.LaunchSpeed(state, throwable.Id, 1, false)
+	local gravity = workspace.Gravity * throwable.GravityScale
+	local direction = Formulas.CapApex(Formulas.LaunchDirection(pad.Forward, pad.Forward), speed, gravity, Config.Zones[pad.Zone].MaxApex)
 	local origin = pad.Part.Position + Vector3.new(0, 5.5, 0) + Vector3.new(direction.X, 0, direction.Z).Unit * 4
 	local model = ThrowService.SpawnProjectile(throwable, origin, direction * speed, false)
-	local gravity = workspace.Gravity * throwable.GravityScale
 	local throw: Throw = {
 		Label = label,
 		Zone = pad.Zone,
@@ -141,7 +141,7 @@ local function launch(world: WorldBuilder.World, pad: WorldBuilder.Pad, throwabl
 		Result = nil,
 	}
 	throw.Root.Touched:Connect(function(hit: BasePart)
-		if throw.Impact == nil and hit.CanCollide and os.clock() - throw.Started > 0.15 then
+		if throw.Impact == nil and os.clock() - throw.Started > 0.15 and ThrowService.IsSolidHit(throw.Root, hit) then
 			throw.Impact = os.clock()
 			local p = throw.Root.Position
 			throw.ImpactDistance = Vector3.new(p.X - throw.Origin.X, 0, p.Z - throw.Origin.Z).Magnitude

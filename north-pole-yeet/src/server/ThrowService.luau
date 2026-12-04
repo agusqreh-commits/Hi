@@ -204,6 +204,12 @@ end
 
 ThrowService.SpawnProjectile = spawnProjectile
 
+-- Touched also fires for parts whose collision groups don't collide (other
+-- projectiles, players), so only count hits the projectile would bounce off.
+function ThrowService.IsSolidHit(root: BasePart, hit: BasePart): boolean
+	return hit.CanCollide and PhysicsService:CollisionGroupsAreCollidable(root.CollisionGroup, hit.CollisionGroup)
+end
+
 local function knockSnowman(model: Model)
 	local entry = world.Snowmen[model]
 	if not entry or entry.Down then
@@ -483,7 +489,8 @@ local function onRequestThrow(player: Player, charge: any, look: any)
 	charge = math.clamp(charge, 0, 1)
 	local perfect = Formulas.IsPerfect(state, charge)
 	local speed = Formulas.LaunchSpeed(state, throwable.Id, charge, perfect)
-	local direction = Formulas.LaunchDirection(pad.Forward, (look :: Vector3).Unit)
+	local gravity = workspace.Gravity * throwable.GravityScale
+	local direction = Formulas.CapApex(Formulas.LaunchDirection(pad.Forward, (look :: Vector3).Unit), speed, gravity, zone.MaxApex)
 	local origin = hrp.Position + Vector3.new(0, 2.5, 0) + Vector3.new(direction.X, 0, direction.Z).Unit * 4
 	local model = spawnProjectile(throwable, origin, direction * speed, perfect)
 
@@ -511,7 +518,7 @@ local function onRequestThrow(player: Player, charge: any, look: any)
 	}
 	active[player] = throw
 	throw.Root.Touched:Connect(function(hit: BasePart)
-		if throw.ImpactTime == nil and hit.CanCollide and os.clock() - now > 0.15 then
+		if throw.ImpactTime == nil and os.clock() - now > 0.15 and ThrowService.IsSolidHit(throw.Root, hit) then
 			throw.ImpactTime = os.clock()
 			feedback(player, "Impact", { Position = throw.Root.Position - Vector3.new(0, 1.2, 0), Scale = 0.8 + throwable.Tier * 0.15 })
 		end
