@@ -12,6 +12,8 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 type Entry = { Key: string, Pets: { Model }, Offsets: { CFrame } }
 
 local entries: { [Player]: Entry } = {}
+-- Degrees from straight behind (+Z); positive is the character's right.
+local SIDE_ANGLES = { 70, -70, 108, -108, 42, -42 }
 local folder = Instance.new("Folder")
 folder.Name = "Pets"
 folder.Parent = workspace
@@ -36,12 +38,6 @@ local function rebuild(player: Player)
 	clear(player)
 	local entry: Entry = { Key = keyText, Pets = {}, Offsets = {} }
 	local ids = string.split(keyText, ",")
-	local count = 0
-	for _, id in ids do
-		if id ~= "" then
-			count += 1
-		end
-	end
 	local index = 0
 	for _, id in ids do
 		if id ~= "" then
@@ -73,11 +69,11 @@ local function rebuild(player: Player)
 			end
 			pet.Parent = folder
 			table.insert(entry.Pets, pet)
-			-- Fan pets out in an arc behind the shoulders.
-			local spread = if count > 1 then (index - 1) / (count - 1) - 0.5 else 0
-			local angle = spread * math.rad(110)
-			local radius = 5.5
-			table.insert(entry.Offsets, CFrame.new(math.sin(angle) * radius, 1.5, math.cos(angle) * radius))
+			-- Pets walk beside the player at hip height, alternating sides, so they never
+			-- sit between the camera and the character.
+			local angle = math.rad(SIDE_ANGLES[((index - 1) % #SIDE_ANGLES) + 1])
+			local radius = 4.6 + math.floor((index - 1) / #SIDE_ANGLES) * 2.5
+			table.insert(entry.Offsets, CFrame.new(math.sin(angle) * radius, -1.4, math.cos(angle) * radius))
 		end
 	end
 	entries[player] = entry
@@ -105,7 +101,7 @@ RunService.RenderStepped:Connect(function(dt)
 		for i, pet in entry.Pets do
 			if hrp then
 				local base = hrp.CFrame * entry.Offsets[i]
-				local bob = math.sin(t * 3 + i) * 0.45
+				local bob = math.abs(math.sin(t * 4 + i)) * 0.6
 				local target = CFrame.new(base.Position + Vector3.new(0, bob, 0)) * hrp.CFrame.Rotation * CFrame.Angles(0, math.sin(t * 1.5 + i) * 0.2, 0)
 				local current = pet:GetPivot()
 				if (current.Position - target.Position).Magnitude > 60 then

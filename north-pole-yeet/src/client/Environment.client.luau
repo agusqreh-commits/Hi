@@ -24,7 +24,9 @@ type Preset = {
 	AtmosphereColor: Color3,
 	AtmosphereDecay: Color3,
 	Density: number,
+	Haze: number,
 	Tint: Color3,
+	Saturation: number,
 	Snow: boolean,
 }
 
@@ -37,29 +39,39 @@ local PRESETS: { [number]: Preset } = {
 		AtmosphereColor = Color3.fromRGB(199, 219, 255),
 		AtmosphereDecay = Color3.fromRGB(140, 178, 230),
 		Density = 0.3,
+		Haze = 1.2,
 		Tint = Color3.fromRGB(255, 255, 255),
+		Saturation = 0.15,
 		Snow = true,
 	},
 	[2] = {
-		ClockTime = 17.8,
+		-- Indoors: sunlight never reaches the floor, so Ambient does the work. Keep the
+		-- haze low or the far end of the 1,500-stud hall glows like an open door.
+		ClockTime = 16.5,
 		Brightness = 1.2,
-		Ambient = Color3.fromRGB(150, 105, 70),
-		OutdoorAmbient = Color3.fromRGB(150, 110, 80),
-		AtmosphereColor = Color3.fromRGB(255, 200, 150),
-		AtmosphereDecay = Color3.fromRGB(200, 120, 70),
-		Density = 0.25,
-		Tint = Color3.fromRGB(255, 236, 210),
+		Ambient = Color3.fromRGB(205, 165, 130),
+		OutdoorAmbient = Color3.fromRGB(190, 150, 120),
+		AtmosphereColor = Color3.fromRGB(255, 205, 160),
+		AtmosphereDecay = Color3.fromRGB(150, 90, 60),
+		Density = 0.12,
+		Haze = 0,
+		Tint = Color3.fromRGB(255, 244, 230),
+		Saturation = 0.1,
 		Snow = false,
 	},
 	[3] = {
-		ClockTime = 22.5,
-		Brightness = 1.5,
-		Ambient = Color3.fromRGB(60, 80, 130),
-		OutdoorAmbient = Color3.fromRGB(80, 110, 170),
-		AtmosphereColor = Color3.fromRGB(120, 160, 255),
-		AtmosphereDecay = Color3.fromRGB(80, 60, 160),
-		Density = 0.28,
-		Tint = Color3.fromRGB(220, 235, 255),
+		-- Moonlit night, but bright enough that snow still reads white instead of
+		-- everything collapsing into one shade of blue.
+		ClockTime = 21.2,
+		Brightness = 3,
+		Ambient = Color3.fromRGB(125, 135, 170),
+		OutdoorAmbient = Color3.fromRGB(165, 175, 215),
+		AtmosphereColor = Color3.fromRGB(150, 170, 230),
+		AtmosphereDecay = Color3.fromRGB(110, 90, 190),
+		Density = 0.22,
+		Haze = 0.6,
+		Tint = Color3.fromRGB(240, 244, 255),
+		Saturation = 0.05,
 		Snow = true,
 	},
 }
@@ -144,7 +156,7 @@ local function applyZone(index: number)
 		}):Play()
 	end
 	if colorCorrection then
-		TweenService:Create(colorCorrection, info, { TintColor = preset.Tint }):Play()
+		TweenService:Create(colorCorrection, info, { TintColor = preset.Tint, Saturation = preset.Saturation }):Play()
 	end
 	snow.Enabled = preset.Snow
 	dust.Color = if index == 3
@@ -250,7 +262,7 @@ end
 task.spawn(buildBelts)
 
 -- Launch pads: rising sparkle column and a pulsing glow ring.
-type PadFx = { Ring: Part, Base: CFrame }
+type PadFx = { Parts: { BasePart } }
 local padFx: { PadFx } = {}
 local function addPad(pad: Instance)
 	if not pad:IsA("BasePart") then
@@ -268,20 +280,26 @@ local function addPad(pad: Instance)
 	e.EmissionDirection = Enum.NormalId.Right
 	e.SpreadAngle = Vector2.new(8, 8)
 	e.Parent = pad
-	local ring = Instance.new("Part")
-	ring.Shape = Enum.PartType.Cylinder
-	ring.Anchored = true
-	ring.CanCollide = false
-	ring.CanQuery = false
-	ring.CanTouch = false
-	ring.CastShadow = false
-	ring.Material = Enum.Material.Neon
-	ring.Color = Color3.fromRGB(255, 220, 90)
-	ring.Size = Vector3.new(0.15, pad.Size.Y + 1, pad.Size.Z + 1)
-	ring.CFrame = pad.CFrame * CFrame.new(0.6, 0, 0)
-	ring.Transparency = 0.6
+	-- Thin glowing outline around the rim (a full disk would wash the pad out).
+	local ring = Instance.new("Model")
+	ring.Name = "PadPulse"
+	local radius = pad.Size.Z / 2 + 0.4
+	-- Pad cylinders lie along their local X; turn the ring's axis onto it.
+	local cf = pad.CFrame * CFrame.new(pad.Size.X / 2 + 0.15, 0, 0) * CFrame.Angles(0, math.rad(90), 0)
+	ModelFactory.Ring(ring, cf, radius, 0.5, 40, function()
+		return Color3.fromRGB(255, 220, 90)
+	end, { Material = Enum.Material.Neon, CanCollide = false })
+	local parts: { BasePart } = {}
+	for _, d in ring:GetChildren() do
+		if d:IsA("BasePart") then
+			d.CanQuery = false
+			d.CanTouch = false
+			d.CastShadow = false
+			table.insert(parts, d)
+		end
+	end
 	ring.Parent = camera
-	table.insert(padFx, { Ring = ring, Base = ring.CFrame })
+	table.insert(padFx, { Parts = parts })
 end
 for _, pad in CollectionService:GetTagged("LaunchPad") do
 	addPad(pad)
@@ -357,16 +375,18 @@ for _, m in CollectionService:GetTagged("ChimneySmoke") do
 end
 CollectionService:GetInstanceAddedSignal("ChimneySmoke"):Connect(addChimney)
 
--- Aurora ribbons gently wave and shimmer.
-type AuroraFx = { Part: BasePart, Home: CFrame, Phase: number }
+-- Aurora curtains gently wave and shimmer.
+type AuroraFx = { Beam: Beam, Phase: number }
 local auroraFx: { AuroraFx } = {}
 task.spawn(function()
 	local world = workspace:WaitForChild("World", 30)
 	local glacier = world and world:WaitForChild("Glacier", 30)
-	if glacier then
-		for i, d in glacier:GetChildren() do
-			if d:IsA("BasePart") and d.Name == "Aurora" then
-				table.insert(auroraFx, { Part = d, Home = d.CFrame, Phase = i * 0.37 })
+	local holder = glacier and glacier:WaitForChild("AuroraHolder", 30)
+	if holder then
+		for _, d in holder:GetChildren() do
+			if d:IsA("Beam") then
+				local phase = d:GetAttribute("Phase")
+				table.insert(auroraFx, { Beam = d, Phase = if type(phase) == "number" then phase else 0 })
 			end
 		end
 	end
@@ -376,15 +396,18 @@ RunService.RenderStepped:Connect(function()
 	local t = os.clock()
 	for i, p in padFx do
 		local pulse = (math.sin(t * 3 + i) + 1) / 2
-		p.Ring.Transparency = 0.35 + pulse * 0.5
+		for _, part in p.Parts do
+			part.Transparency = 0.1 + pulse * 0.6
+		end
 	end
 	for _, r in ringFx do
 		r.Model:PivotTo(r.Home * CFrame.Angles(0, 0, t * r.Speed))
 	end
 	if currentZone == 3 then
 		for _, a in auroraFx do
-			a.Part.CFrame = a.Home * CFrame.new(math.sin(t * 0.3 + a.Phase) * 25, math.sin(t * 0.5 + a.Phase) * 12, 0)
-			a.Part.Transparency = 0.62 + math.sin(t * 0.8 + a.Phase) * 0.12
+			a.Beam.CurveSize0 = math.sin(t * 0.35 + a.Phase) * 60
+			a.Beam.CurveSize1 = math.sin(t * 0.35 + a.Phase + 1.3) * -60
+			a.Beam.Brightness = 1.1 + math.sin(t * 0.9 + a.Phase) * 0.4
 		end
 	end
 	dustPart.CFrame = CFrame.new(camera.CFrame.Position)

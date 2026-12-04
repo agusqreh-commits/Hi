@@ -200,7 +200,8 @@ local function addScenery(parent: Instance, origin: Vector3, y: number, rng: Ran
 	-- Mountains: a rocky base with a snow cap, both flanks and the far end.
 	local function mountain(pos: Vector3, w: number, h: number)
 		ellipsoid(parent, Vector3.new(w, h * 2, w * 0.8), CFrame.new(pos), rock, Enum.Material.Rock, false)
-		ellipsoid(parent, Vector3.new(w * 0.62, h * 1.1, w * 0.52), CFrame.new(pos + Vector3.new(0, h * 0.62, 0)), snow, Enum.Material.Snow, false)
+		-- The cap is wider than the rock from ~70% height up, so every peak reads snowy.
+		ellipsoid(parent, Vector3.new(w * 0.72, h * 1.0, w * 0.6), CFrame.new(pos + Vector3.new(0, h * 0.7, 0)), snow, Enum.Material.Snow, false)
 	end
 	for i = 0, 7 do
 		for _, side in { -1, 1 } do
@@ -368,7 +369,7 @@ local function buildVillage(world: World, root: Folder, rng: Random)
 	ModelFactory.BullseyeDisc(folder, CFrame.new(pondCenter + Vector3.new(0, 0.3, 0)) * CFrame.Angles(math.rad(90), 0, 0), 56, 0.1, 6)
 
 	scatterTrees(folder, o, 0, 90, 220, 700, 1400, 18, rng)
-	addScenery(folder, o, 0, rng, C.Snow, Color3.fromRGB(110, 120, 140), 1500)
+	addScenery(folder, o, 0, rng, C.Snow, Color3.fromRGB(140, 150, 170), 1500)
 end
 
 --------------------------------------------------------------------------------
@@ -387,11 +388,11 @@ local function buildWorkshop(world: World, root: Folder, rng: Random)
 	snowGround(folder, o, 0, hallWidth, -60, hallLength, Color3.fromRGB(150, 95, 55), Enum.Material.WoodPlanks)
 	-- Walls, roof and end walls.
 	for _, side in { -1, 1 } do
-		part(folder, Vector3.new(6, hallHeight, hallLength), CFrame.new(o + Vector3.new(side * (hallWidth / 2 + 3), hallHeight / 2, -60 + hallLength / 2)), Color3.fromRGB(120, 70, 40), wood)
+		part(folder, Vector3.new(6, hallHeight, hallLength), CFrame.new(o + Vector3.new(side * (hallWidth / 2 + 3), hallHeight / 2, -60 + hallLength / 2)), Color3.fromRGB(175, 110, 70), wood)
 	end
 	part(folder, Vector3.new(hallWidth + 12, 6, hallLength), CFrame.new(o + Vector3.new(0, hallHeight + 3, -60 + hallLength / 2)), Color3.fromRGB(150, 98, 60), wood)
-	part(folder, Vector3.new(hallWidth, hallHeight, 6), CFrame.new(o + Vector3.new(0, hallHeight / 2, -63)), Color3.fromRGB(120, 70, 40), wood)
-	local farWall = part(folder, Vector3.new(hallWidth, hallHeight, 6), CFrame.new(o + Vector3.new(0, hallHeight / 2, -60 + hallLength + 3)), Color3.fromRGB(120, 70, 40), wood)
+	part(folder, Vector3.new(hallWidth, hallHeight, 6), CFrame.new(o + Vector3.new(0, hallHeight / 2, -63)), Color3.fromRGB(175, 110, 70), wood)
+	local farWall = part(folder, Vector3.new(hallWidth, hallHeight, 6), CFrame.new(o + Vector3.new(0, hallHeight / 2, -60 + hallLength + 3)), Color3.fromRGB(175, 110, 70), wood)
 	CollectionService:AddTag(farWall, "Ground")
 
 	-- Rafters with warm string lights.
@@ -400,35 +401,88 @@ local function buildWorkshop(world: World, root: Folder, rng: Random)
 		part(folder, Vector3.new(hallWidth, 6, 6), CFrame.new(o + Vector3.new(0, hallHeight - 12, z)), C.DarkBrown, wood)
 		for b = 0, 12 do
 			local x = -hallWidth / 2 + 10 + b * ((hallWidth - 20) / 12)
-			local bulb = part(folder, Vector3.new(1.4, 1.4, 1.4), CFrame.new(o + Vector3.new(x, hallHeight - 16 - math.sin(b / 12 * math.pi) * 6, z)), ModelFactory.BulbColors[((b + i) % 5) + 1], {
+			part(folder, Vector3.new(1.4, 1.4, 1.4), CFrame.new(o + Vector3.new(x, hallHeight - 16 - math.sin(b / 12 * math.pi) * 6, z)), ModelFactory.BulbColors[((b + i) % 5) + 1], {
 				Shape = Enum.PartType.Ball,
 				Material = Enum.Material.Neon,
 				CanCollide = false,
 			})
-			if b % 4 == 0 then
-				local l = Instance.new("PointLight")
-				l.Color = Color3.fromRGB(255, 200, 130)
-				l.Range = 50
-				l.Brightness = 1.5
-				l.Parent = bulb
+		end
+		-- Lanterns hang low on long chains: the rafters are too high for their light
+		-- to reach the floor.
+		for _, x in { -95, 95 } do
+			local lanternY = 58
+			local top = hallHeight - 12
+			part(folder, Vector3.new(0.4, top - lanternY, 0.4), CFrame.new(o + Vector3.new(x, (top + lanternY) / 2, z)), Color3.fromRGB(90, 80, 70), {
+				Material = Enum.Material.Metal,
+				CanCollide = false,
+			})
+			local core = part(folder, Vector3.new(3.2, 4.4, 3.2), CFrame.new(o + Vector3.new(x, lanternY - 3, z)), Color3.fromRGB(255, 205, 120), {
+				Material = Enum.Material.Neon,
+				CanCollide = false,
+				Name = "Lantern",
+			})
+			for _, dy in { -2.6, 2.6 } do
+				part(folder, Vector3.new(4.4, 0.8, 4.4), core.CFrame * CFrame.new(0, dy, 0), C.Gold, { Reflectance = 0.2, CanCollide = false })
 			end
+			part(folder, Vector3.new(1.6, 1.2, 1.6), core.CFrame * CFrame.new(0, 3.6, 0), C.Gold, { CanCollide = false })
+			local l = Instance.new("PointLight")
+			l.Color = Color3.fromRGB(255, 190, 120)
+			l.Range = 60
+			l.Brightness = 2.2
+			l.Shadows = false
+			l.Parent = core
 		end
 	end
 
-	-- Hearth glow along the walls.
+	-- Fireplaces along the walls: brick surround, dark firebox, logs, real flames,
+	-- a mantel and stockings.
 	for i = 0, 6 do
 		for _, side in { -1, 1 } do
 			local z = 40 + i * 200
-			part(folder, Vector3.new(4, 14, 24), CFrame.new(o + Vector3.new(side * (hallWidth / 2 - 2), 7, z)), C.Brick, { Material = Enum.Material.Brick })
-			local fire = part(folder, Vector3.new(1, 8, 16), CFrame.new(o + Vector3.new(side * (hallWidth / 2 - 4.2), 5, z)), Color3.fromRGB(255, 150, 40), {
+			local inner = hallWidth / 2 - 5 -- room-facing side of the surround
+			local function at(x: number, y: number, dz: number): CFrame
+				return CFrame.new(o + Vector3.new(side * x, y, z + dz))
+			end
+			part(folder, Vector3.new(5, 20, 30), at(hallWidth / 2 - 2.5, 10, 0), C.Brick, { Material = Enum.Material.Brick })
+			part(folder, Vector3.new(0.6, 11, 18), at(inner - 0.2, 6, 0), Color3.fromRGB(35, 20, 15), { CanCollide = false })
+			part(folder, Vector3.new(4, 1, 22), at(inner - 2, 0.5, 0), Color3.fromRGB(120, 60, 45), { Material = Enum.Material.Brick })
+			part(folder, Vector3.new(8, 2, 34), at(inner - 1.5, 21, 0), C.DarkBrown, { Material = Enum.Material.WoodPlanks })
+			for _, dz in { -3, 3 } do
+				part(folder, Vector3.new(12, 1.6, 1.6), at(inner - 2, 1.8, dz) * CFrame.Angles(0, math.rad(90 + dz * 4), 0), Color3.fromRGB(110, 70, 40), {
+					Shape = Enum.PartType.Cylinder,
+					Material = Enum.Material.Wood,
+					CanCollide = false,
+				})
+			end
+			local embers = part(folder, Vector3.new(3, 0.5, 13), at(inner - 2, 1.2, 0), Color3.fromRGB(255, 120, 30), {
 				Material = Enum.Material.Neon,
 				CanCollide = false,
+				Name = "Hearth",
 			})
+			local flames = Instance.new("ParticleEmitter")
+			flames.Texture = "rbxasset://textures/particles/fire_main.dds"
+			flames.Color = ColorSequence.new(Color3.fromRGB(255, 210, 90), Color3.fromRGB(255, 80, 30))
+			flames.LightEmission = 1
+			flames.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 0.4) })
+			flames.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+			flames.Lifetime = NumberRange.new(0.5, 0.9)
+			flames.Rate = 28
+			flames.Speed = NumberRange.new(3, 6)
+			flames.SpreadAngle = Vector2.new(10, 10)
+			flames.EmissionDirection = Enum.NormalId.Top
+			flames.Parent = embers
 			local l = Instance.new("PointLight")
 			l.Color = Color3.fromRGB(255, 150, 60)
 			l.Range = 40
-			l.Brightness = 2
-			l.Parent = fire
+			l.Brightness = 3
+			l.Shadows = true
+			l.Parent = embers
+			for k, dz in { -10, 0, 10 } do
+				local color = if k == 2 then C.Green else C.Red
+				part(folder, Vector3.new(1, 4, 2.4), at(inner - 4.6, 17.6, dz), color, { Material = Enum.Material.Fabric, CanCollide = false })
+				part(folder, Vector3.new(1, 1.4, 3.2), at(inner - 4.6, 15.4, dz + 0.5), color, { Material = Enum.Material.Fabric, CanCollide = false })
+				part(folder, Vector3.new(1.3, 1.2, 2.8), at(inner - 4.6, 19.8, dz), C.White, { Material = Enum.Material.Fabric, CanCollide = false })
+			end
 		end
 	end
 
@@ -567,6 +621,44 @@ local function buildWorkshop(world: World, root: Folder, rng: Random)
 	ModelFactory.Ring(folder, chuteCf * CFrame.new(0, chuteH + 1, 0) * CFrame.Angles(math.rad(90), 0, 0), chuteW / 2 - 2, 1.2, 24, function(i)
 		return if i % 2 == 0 then C.Gold else C.Red
 	end, { Material = Enum.Material.Neon, CanCollide = false })
+	-- Candy-stripe corner posts, red trim bands, a glowing floor and a jackpot sign.
+	for _, x in { -1, 1 } do
+		for _, z in { -1, 1 } do
+			ModelFactory.StripedPost(folder, chuteCf * CFrame.new(x * (chuteW / 2 + 1), 0, z * (chuteW / 2 + 1)), chuteH + 14, 4)
+			part(folder, Vector3.new(5, 5, 5), chuteCf * CFrame.new(x * (chuteW / 2 + 1), chuteH + 16, z * (chuteW / 2 + 1)), C.Gold, {
+				Shape = Enum.PartType.Ball,
+				Material = Enum.Material.Neon,
+				CanCollide = false,
+			})
+		end
+	end
+	for _, y in { 8, chuteH - 6 } do
+		part(folder, Vector3.new(chuteW + 0.4, 2.5, 3.4), chuteCf * CFrame.new(0, y, -chuteW / 2), C.Red, { CanCollide = false })
+	end
+	local chuteFloor = part(folder, Vector3.new(chuteW - 4, 0.4, chuteW - 4), chuteCf * CFrame.new(0, 0.3, 0), Color3.fromRGB(255, 210, 80), {
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	})
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 210, 110)
+	glow.Range = 60
+	glow.Brightness = 2
+	glow.Shadows = false
+	glow.Parent = chuteFloor
+	local coinsUp = Instance.new("ParticleEmitter")
+	coinsUp.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	coinsUp.Color = ColorSequence.new(Color3.fromRGB(255, 235, 130), Color3.fromRGB(255, 170, 40))
+	coinsUp.LightEmission = 1
+	coinsUp.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0) })
+	coinsUp.Lifetime = NumberRange.new(1.5, 2.5)
+	coinsUp.Rate = 40
+	coinsUp.Speed = NumberRange.new(10, 18)
+	coinsUp.SpreadAngle = Vector2.new(12, 12)
+	coinsUp.EmissionDirection = Enum.NormalId.Top
+	coinsUp.Parent = chuteFloor
+	local sign = part(folder, Vector3.new(chuteW + 4, 9, 1.2), chuteCf * CFrame.new(0, chuteH + 6, -chuteW / 2 - 1), C.Red, { CanCollide = false, Name = "ChuteSign" })
+	part(folder, Vector3.new(chuteW + 6, 10.5, 0.8), sign.CFrame * CFrame.new(0, 0, 0.4), C.Gold, { CanCollide = false })
+	ModelFactory.SurfaceText(sign, Enum.NormalId.Front, "SLEIGH CHUTE JACKPOT", C.White, Color3.fromRGB(120, 20, 30))
 	local chuteSensor = makeSensorBox(folder, Vector3.new(chuteW - 4, chuteH - 4, chuteW - 4), chuteCf * CFrame.new(0, chuteH / 2, 0))
 	sensor(world, chuteSensor, "Chute", 2500, 2)
 	local sleigh = place(ModelFactory.Throwable("Sleigh"), chuteCf * CFrame.new(0, chuteH + 20, 10), folder)
@@ -620,7 +712,7 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 			local x = side * rng:NextNumber(200, 235)
 			local z = -40 + i * 175 + rng:NextNumber(-20, 20)
 			local base = o + Vector3.new(x, -30, z)
-			local tint = deepIce:Lerp(Color3.fromRGB(150, 200, 240), rng:NextNumber(0, 0.5))
+			local tint = Color3.fromRGB(150, 195, 235):Lerp(Color3.fromRGB(210, 232, 252), rng:NextNumber(0, 0.6))
 			ellipsoid(folder, Vector3.new(110, h * 2, 230), CFrame.new(base) * CFrame.Angles(0, rng:NextNumber(-0.3, 0.3), 0), tint, Enum.Material.Glacier, false)
 			ellipsoid(folder, Vector3.new(80, h * 1.2, 170), CFrame.new(base + Vector3.new(-side * 18, h * 0.35, rng:NextNumber(-30, 30))), tint:Lerp(Color3.new(1, 1, 1), 0.15), Enum.Material.Glacier, false)
 			ellipsoid(folder, Vector3.new(70, h * 0.35, 150), CFrame.new(base + Vector3.new(-side * 10, h * 0.92, 0)), Color3.fromRGB(235, 245, 255), Enum.Material.Snow, false)
@@ -675,12 +767,43 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 		})
 	end
 	local fortZ = 1180
-	part(folder, Vector3.new(160, 50, 120), CFrame.new(o + Vector3.new(0, -5, fortZ)), deepIce, { Material = Enum.Material.Glacier })
+	part(folder, Vector3.new(160, 50, 120), CFrame.new(o + Vector3.new(0, -5, fortZ)), Color3.fromRGB(150, 195, 235), { Material = Enum.Material.Glacier })
 	for _, x in { -70, 70 } do
 		part(folder, Vector3.new(24, 90, 24), CFrame.new(o + Vector3.new(x, 25, fortZ - 50)), Color3.fromRGB(200, 230, 255), { Material = Enum.Material.Ice })
 		part(folder, Vector3.new(30, 6, 30), CFrame.new(o + Vector3.new(x, 73, fortZ - 50)), C.Snow, { Material = Enum.Material.Snow })
 	end
 	part(folder, Vector3.new(116, 40, 8), CFrame.new(o + Vector3.new(0, 40, fortZ - 56)), Color3.fromRGB(200, 230, 255), { Material = Enum.Material.Ice })
+	-- Battlements, ice-brick courses, glowing trim and a gate so the fortress reads as
+	-- a castle rather than a flat slab.
+	local wallFront = fortZ - 60
+	local brick = Color3.fromRGB(165, 205, 240)
+	for _, y in { 27, 34, 51, 58 } do
+		part(folder, Vector3.new(116, 0.6, 0.4), CFrame.new(o + Vector3.new(0, y, wallFront - 0.1)), brick, { CanCollide = false })
+	end
+	for x = -54, 54, 12 do
+		part(folder, Vector3.new(7, 7, 9), CFrame.new(o + Vector3.new(x, 63.5, fortZ - 56)), Color3.fromRGB(205, 232, 255), { Material = Enum.Material.Ice })
+		part(folder, Vector3.new(7.6, 1.2, 9.6), CFrame.new(o + Vector3.new(x, 67.6, fortZ - 56)), C.Snow, { Material = Enum.Material.Snow, CanCollide = false })
+	end
+	for _, y in { 20.6, 59.4 } do
+		part(folder, Vector3.new(116, 1.2, 0.6), CFrame.new(o + Vector3.new(0, y, wallFront - 0.3)), Color3.fromRGB(90, 230, 255), {
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+		})
+	end
+	part(folder, Vector3.new(16, 10, 0.6), CFrame.new(o + Vector3.new(0, 26, wallFront - 0.2)), Color3.fromRGB(30, 45, 80), { CanCollide = false, Name = "Gate" })
+	for _, x in { -8.8, 8.8 } do
+		ModelFactory.StripedPost(folder, CFrame.new(o + Vector3.new(x, 21, wallFront - 0.8)), 11, 1.6, { CanCollide = false })
+	end
+	part(folder, Vector3.new(20, 1.6, 1.6), CFrame.new(o + Vector3.new(0, 32, wallFront - 0.8)), C.Gold, { CanCollide = false })
+	for _, x in { -70, 70 } do
+		for _, dx in { -10, 10 } do
+			for _, dz in { -10, 10 } do
+				part(folder, Vector3.new(6, 6, 6), CFrame.new(o + Vector3.new(x + dx, 79, fortZ - 50 + dz)), Color3.fromRGB(205, 232, 255), { Material = Enum.Material.Ice })
+			end
+		end
+		crystalCluster(folder, o + Vector3.new(x, 76, fortZ - 50), 1.3, rng)
+		place(ModelFactory.PeppermintTorch(), CFrame.new(o + Vector3.new(math.sign(x) * 36, 60, fortZ - 56)), folder) -- between merlons
+	end
 	for _, x in { -36, 0, 36 } do
 		local cf = CFrame.new(o + Vector3.new(x, 42, fortZ - 61))
 		ModelFactory.BullseyeDisc(folder, cf, 16, 1, 4)
@@ -722,18 +845,43 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 	fill.Parent = back
 	Instance.new("UICorner").Parent = fill
 
-	-- Aurora ribbons high in the sky.
+	-- Aurora curtains high in the sky: soft camera-facing beams (layered widths fake a
+	-- vertical fade) instead of solid slabs. The client waves their curves.
+	local auroraHolder = part(folder, Vector3.new(1, 1, 1), CFrame.new(o + Vector3.new(0, 500, 0)), C.White, {
+		Transparency = 1,
+		CanCollide = false,
+		Name = "AuroraHolder",
+	})
+	auroraHolder.CanQuery = false
+	auroraHolder.CanTouch = false
 	for r = 0, 2 do
-		local color = aurora[r + 1]
-		for i = 0, 15 do
-			local z = -200 + i * 140
-			local x = math.sin(i * 0.6 + r) * 180 + (r - 1) * 140
-			part(folder, Vector3.new(30, 160, 150), CFrame.new(o + Vector3.new(x, 520 + r * 40 + math.sin(i * 0.8) * 30, z)) * CFrame.Angles(0, math.rad(15 * math.sin(i + r)), 0), color, {
-				Material = Enum.Material.Neon,
-				Transparency = 0.72,
-				CanCollide = false,
-				Name = "Aurora",
-			}).CastShadow = false
+		local colorA, colorB = aurora[r + 1], aurora[((r + 1) % #aurora) + 1]
+		local points: { Attachment } = {}
+		for i = 0, 10 do
+			local a = Instance.new("Attachment")
+			a.Name = "Aurora" .. r .. "_" .. i
+			a.Parent = auroraHolder
+			-- Holder sits unrotated at (0, 500, 0) above the zone origin.
+			a.Position = Vector3.new(math.sin(i * 0.7 + r * 2) * 220 + (r - 1) * 160, -30 + r * 60 + math.sin(i * 0.9 + r) * 30, -300 + i * 200)
+			table.insert(points, a)
+		end
+		for i = 1, #points - 1 do
+			for layer, spec in { { 170, 0.86 }, { 100, 0.72 }, { 40, 0.55 } } do
+				local beam = Instance.new("Beam")
+				beam.Name = "AuroraBeam"
+				beam.Attachment0 = points[i]
+				beam.Attachment1 = points[i + 1]
+				beam.Width0 = spec[1]
+				beam.Width1 = spec[1]
+				beam.FaceCamera = true
+				beam.Segments = 12
+				beam.LightEmission = 1
+				beam.LightInfluence = 0
+				beam.Color = ColorSequence.new(colorA, colorB)
+				beam.Transparency = NumberSequence.new(spec[2])
+				beam:SetAttribute("Phase", i * 0.6 + r * 1.7 + layer * 0.15)
+				beam.Parent = auroraHolder
+			end
 		end
 	end
 
@@ -741,7 +889,7 @@ local function buildGlacier(world: World, root: Folder, rng: Random)
 		place(ModelFactory.DistanceArch(d .. "m", 120), CFrame.new(o + Vector3.new(0, -30, -24 + d)), folder)
 	end
 	scatterTrees(folder, o, -30, 120, 170, 0, 1400, 24, rng)
-	addScenery(folder, o, -30, rng, Color3.fromRGB(215, 235, 255), Color3.fromRGB(60, 80, 120), 1500)
+	addScenery(folder, o, -30, rng, Color3.fromRGB(225, 238, 255), Color3.fromRGB(120, 140, 180), 1500)
 	for _ = 1, 22 do
 		local side = if rng:NextNumber() < 0.5 then -1 else 1
 		crystalCluster(folder, o + Vector3.new(side * rng:NextNumber(40, 170), -30, rng:NextNumber(40, 1100)), rng:NextNumber(1, 2.2), rng)
